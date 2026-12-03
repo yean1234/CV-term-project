@@ -1,0 +1,13 @@
+# Real capstone/company assets and generator outputs stay local (NDA, public repo)
+private/
+data/private/
+*.safetensors
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db

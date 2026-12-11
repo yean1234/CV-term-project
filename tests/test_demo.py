@@ -55,7 +55,9 @@ def test_model_output_of_another_size_is_mapped_back():
 def test_config_lists_engines():
     cfg = client.get("/api/config").json()
     keys = [e["key"] for e in cfg["engines"]]
-    assert {"qwen-edit", "flux2-klein", "flux-kontext", "local", "sim", "upload"} <= set(keys)
+    assert {"space-klein", "space-qwen", "space-kontext", "qwen-edit", "flux2-klein", "flux-kontext",
+            "local", "sim", "upload"} <= set(keys)
+    assert all(e.space in editors._SPACE_CALLS for e in editors.ENGINES if e.kind == "space")
     assert 0 < cfg["thresholds"]["ssim"] < 1
 
 
@@ -104,6 +106,28 @@ def test_hosted_model_path(monkeypatch):
     assert seen["prompt"].startswith("눈을 얹어 줘.") and editors.GUARD in seen["prompt"]
     assert d["engine"]["prompt_sent"] == seen["prompt"]
     assert "overflow" in [x["key"] for x in d["gate"]["reasons"]]
+
+
+def test_free_space_path_needs_no_token(monkeypatch):
+    seen = {}
+
+    def fake(engine, canvas, prompt, token):
+        seen.update(space=engine.space, token=token, shape=canvas.shape)
+        return canvas
+
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.delenv("HUGGING_FACE_HUB_TOKEN", raising=False)
+    monkeypatch.setattr(editors, "run_space", fake)
+    r = client.post("/api/edit", files={"image": ("o.png", _sample(), "image/png")},
+                    data={"prompt": "눈을 얹어 줘", "engine": "space-klein"})
+    assert r.status_code == 200, r.text
+    assert seen == {"space": "black-forest-labs/FLUX.2-klein-4B", "token": "", "shape": (1024, 1024, 3)}
+    assert r.json()["gate"]["passed"] and r.json()["engine"]["space"] == seen["space"]
+
+
+def test_space_quota_error_says_what_to_do():
+    e = editors._space_error(RuntimeError("You have exceeded your ZeroGPU runs limit. Authenticate with ..."), False)
+    assert e.status == 429 and "토큰" in str(e)
 
 
 def test_errors_are_readable(monkeypatch):

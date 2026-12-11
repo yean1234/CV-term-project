@@ -1,6 +1,7 @@
 """Editing back ends: open instruction-editing models, behind one call.
 
-    hosted   Hugging Face Inference Providers (needs an HF token, no GPU)
+    space    public Hugging Face Spaces on ZeroGPU (free; a token is optional)
+    hosted   Hugging Face Inference Providers (needs an HF token and credits, no GPU)
     local    the same kind of model through diffusers on this machine
     sim      demo/simulator.py, a rule-based stand-in (handled by the server)
 
@@ -29,16 +30,27 @@ class EditError(RuntimeError):
 @dataclass(frozen=True)
 class Engine:
     key: str
-    kind: str          # "hosted" | "local" | "sim" | "upload"
+    kind: str          # "space" | "hosted" | "local" | "sim" | "upload"
     name: str
     blurb: str
     model: str = ""
     license: str = ""
+    space: str = ""    # Hugging Face Space id, for kind == "space"
 
 
 LOCAL_MODEL = os.environ.get("DEMO_LOCAL_MODEL", "timbrooks/instruct-pix2pix")
 
 ENGINES = [
+    Engine("space-klein", "space", "FLUX.2 klein 4B",
+           "4스텝이라 무료 한도를 가장 적게 씁니다", "black-forest-labs/FLUX.2-klein-4B", "Apache-2.0",
+           space="black-forest-labs/FLUX.2-klein-4B"),
+    Engine("space-qwen", "space", "Qwen-Image-Edit",
+           "한국어 요청도 잘 따르는 편집 모델", "Qwen/Qwen-Image-Edit", "Apache-2.0",
+           space="Qwen/Qwen-Image-Edit"),
+    Engine("space-kontext", "space", "FLUX.1 Kontext dev",
+           "캡스톤에서 쓴 FLUX 계열. 영어 요청에 더 잘 반응합니다",
+           "black-forest-labs/FLUX.1-Kontext-dev", "비상업 라이선스",
+           space="black-forest-labs/FLUX.1-Kontext-Dev"),
     Engine("qwen-edit", "hosted", "Qwen-Image-Edit 2511",
            "한국어 요청도 잘 따르는 편집 모델", "Qwen/Qwen-Image-Edit-2511", "Apache-2.0"),
     Engine("flux2-klein", "hosted", "FLUX.2 klein 4B",
@@ -73,12 +85,22 @@ def local_ready() -> bool:
     return all(importlib.util.find_spec(m) is not None for m in ("torch", "diffusers"))
 
 
+def space_ready() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("gradio_client") is not None
+
+
 def availability(env_token: bool) -> dict:
     """What the page needs to enable or explain each engine."""
     out = {}
     for e in ENGINES:
         if e.kind == "hosted":
             out[e.key] = {"ready": True, "needs_token": not env_token}
+        elif e.kind == "space":
+            ok = space_ready()
+            out[e.key] = {"ready": ok, "needs_token": False,
+                          "why": "" if ok else "gradio_client를 설치하면 쓸 수 있습니다 (pip install gradio_client)"}
         elif e.kind == "local":
             ok = local_ready()
             out[e.key] = {"ready": ok, "needs_token": False,
@@ -87,6 +109,67 @@ def availability(env_token: bool) -> dict:
         else:
             out[e.key] = {"ready": True, "needs_token": False}
     return out
+
+
+# ------------------------------------------------------------------- space
+
+# The public demo Spaces of each model, called through their Gradio API.  Only the
+# arguments that matter are passed, so a Space can change its other controls freely.
+_SPACE_CALLS = {
+    "black-forest-labs/FLUX.2-klein-4B": lambda image, prompt: dict(
+        prompt=prompt, input_images=[{"image": image, "caption": None}],
+        width=MODEL_SIDE, height=MODEL_SIDE, api_name="/infer"),
+    "Qwen/Qwen-Image-Edit": lambda image, prompt: dict(
+        image=image, prompt=prompt, rewrite_prompt=False, api_name="/infer"),
+    "black-forest-labs/FLUX.1-Kontext-Dev": lambda image, prompt: dict(
+        input_image=image, prompt=prompt, api_name="/infer"),
+}
+
+
+def run_space(engine: Engine, canvas: np.ndarray, prompt: str, token: str) -> np.ndarray:
+    if not space_ready():
+        raise EditError("gradio_client가 설치돼 있지 않습니다. pip install gradio_client 를 먼저 실행해 주세요.", 400)
+    import tempfile
+    from concurrent.futures import TimeoutError as FutureTimeout
+
+    from gradio_client import Client, handle_file
+
+    from .pipeline import decode_image
+
+    with tempfile.TemporaryDirectory() as tmp:
+        src = os.path.join(tmp, "asset.png")
+        with open(src, "wb") as f:
+            f.write(png_bytes(canvas))
+        try:
+            client = Client(engine.space, token=token or None, verbose=False, download_files=tmp)
+            job = client.submit(**_SPACE_CALLS[engine.space](handle_file(src), prompt))
+            res = job.result(timeout=300)
+        except FutureTimeout as e:
+            raise EditError("Space가 5분 안에 응답하지 않았습니다. 대기열이 길 수 있으니 잠시 뒤 다시 시도해 주세요.", 504) from e
+        except Exception as e:  # gradio_client raises its own AppError / httpx errors
+            raise _space_error(e, bool(token)) from e
+        first = res[0] if isinstance(res, (list, tuple)) else res
+        path = first if isinstance(first, str) else (first or {}).get("path")
+        if not path or not os.path.isfile(path):
+            raise EditError("Space가 이미지를 돌려주지 않았습니다. Space의 API가 바뀌었을 수 있습니다.")
+        with open(path, "rb") as f:
+            rgb, _ = decode_image(f.read())
+    return rgb
+
+
+def _space_error(e: Exception, has_token: bool) -> EditError:
+    text = str(e)
+    low = text.lower()
+    if "zerogpu" in low or "quota" in low or "runs limit" in low:
+        hint = ("토큰 계정의 하루 무료 한도를 다 썼습니다. 24시간 뒤에 다시 채워집니다." if has_token else
+                "이 네트워크(IP)의 토큰 없는 무료 한도를 다 썼습니다. 무료 Hugging Face 계정의 토큰을 넣으면 "
+                "한도가 따로 잡히고 하루 5분으로 늘어납니다.")
+        return EditError("무료 GPU 한도를 넘었습니다. " + hint, 429)
+    if "401" in text or "unauthorized" in low or "invalid" in low and "token" in low:
+        return EditError("Hugging Face 토큰이 거부됐습니다. 토큰을 지우거나 올바른 토큰을 넣어 주세요.", 401)
+    if any(w in low for w in ("connect", "timed out", "name resolution", "network")):
+        return EditError(f"Space에 연결하지 못했습니다. 네트워크를 확인해 주세요. {_short(e)}")
+    return EditError(f"Space 호출에 실패했습니다. Space가 잠들어 있거나 API가 바뀌었을 수 있습니다. {_short(e)}")
 
 
 # ------------------------------------------------------------------ hosted

@@ -43,12 +43,13 @@
       <div class="engines" id="engines" role="radiogroup" aria-label="편집 방법"></div>
 
       <div class="sub" id="subToken" hidden>
-        <label for="token">Hugging Face 토큰</label>
+        <label for="token" id="tokenLabel">Hugging Face 토큰</label>
         <input type="password" id="token" autocomplete="off" spellcheck="false" placeholder="hf_…">
-        <p class="fine">이 탭에만 보관하고, 이 컴퓨터의 데모 서버를 거쳐 Hugging Face로만 보냅니다.
+        <p class="fine" id="tokenHint"></p>
+        <p class="fine">토큰은 이 탭에만 보관하고, 이 컴퓨터의 데모 서버를 거쳐 Hugging Face로만 보냅니다.
           <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">토큰 만들기</a></p>
       </div>
-      <p class="fine" id="subHosted" hidden>에셋 이미지가 Hugging Face와 추론 제공자 서버로 전송됩니다.
+      <p class="fine" id="subHosted" hidden>에셋 이미지가 Hugging Face(공개 Space 또는 추론 제공자) 서버로 전송됩니다.
         밖으로 내보내면 안 되는 에셋은 내 컴퓨터에서 실행하거나 편집본을 직접 올려 채점하세요.</p>
       <div class="sub" id="subGuard" hidden>
         <label class="check"><input type="checkbox" id="guard" checked>

@@ -169,7 +169,10 @@ def _run(eng: editors.Engine, orig_bytes: bytes, edit_bytes: bytes | None, promp
     else:
         sent = editors.build_prompt(prompt, guard)
         canvas, framing = pipeline.to_model_canvas(rgb)
-        if eng.kind == "hosted":
+        if eng.kind == "space":
+            out = editors.run_space(eng, canvas, sent, token)
+            info["space"] = eng.space
+        elif eng.kind == "hosted":
             out = editors.run_hosted(eng, canvas, sent, token)
         else:
             out = editors.run_local(eng, canvas, sent)

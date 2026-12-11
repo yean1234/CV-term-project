@@ -72,7 +72,8 @@
     }
     renderEngines();
     const hasToken = cfg.token_from_env || $("token").value;
-    selectEngine(hasToken ? cfg.engines.find((e) => e.kind === "hosted").key : "sim");
+    const free = cfg.engines.find((e) => e.kind === "space" && e.ready);
+    selectEngine(free ? free.key : hasToken ? cfg.engines.find((e) => e.kind === "hosted").key : "sim");
     $("prompt").value = cfg.examples[0].text;
     await pickSample("house", "집");
   }
@@ -82,7 +83,8 @@
     box.textContent = "";
     let group = "";
     for (const e of state.config.engines) {
-      const g = e.kind === "hosted" || e.kind === "local" ? "오픈 소스 편집 모델" : "모델 없이";
+      const g = e.kind === "space" ? "무료 · Hugging Face 공개 Space"
+        : e.kind === "hosted" ? "유료 · Hugging Face 추론 API" : "이 컴퓨터에서";
       if (g !== group) { box.append(el("div", "group-label", g)); group = g; }
       const row = el("label", "engine");
       const radio = el("input");
@@ -116,9 +118,14 @@
     const e = state.config.engines.find((x) => x.key === key);
     const radio = document.querySelector(`input[name="engine"][value="${key}"]`);
     if (radio) radio.checked = true;
-    $("subToken").hidden = !(e.kind === "hosted" && !state.config.token_from_env);
-    $("subHosted").hidden = e.kind !== "hosted";
-    $("subGuard").hidden = !(e.kind === "hosted" || e.kind === "local");
+    const remote = e.kind === "hosted" || e.kind === "space";
+    $("subToken").hidden = !(remote && !state.config.token_from_env);
+    $("tokenLabel").textContent = e.kind === "space" ? "Hugging Face 토큰 (없어도 됩니다)" : "Hugging Face 토큰";
+    $("tokenHint").textContent = e.kind === "space"
+      ? "토큰 없이는 네트워크(IP)마다 하루 GPU 2분, 무료 계정 토큰을 넣으면 하루 5분까지 무료입니다."
+      : "추론 API는 사용량만큼 과금됩니다. 무료 계정에는 포함된 크레딧이 없습니다.";
+    $("subHosted").hidden = !remote;
+    $("subGuard").hidden = !(remote || e.kind === "local");
     $("subDefect").hidden = e.kind !== "sim";
     $("subUpload").hidden = e.kind !== "upload";
     $("goLabel").textContent = e.kind === "upload" ? "채점하기" : "장식 입히기";
@@ -178,7 +185,7 @@
     if (e.kind !== "upload" && !prompt) { $("prompt").focus(); return setStatus("어떤 장식을 입힐지 적어 주세요.", true); }
     if (e.kind === "hosted" && !token && !state.config.token_from_env) {
       $("token").focus();
-      return setStatus("이 모델은 Hugging Face 토큰이 필요합니다. 토큰이 없으면 규칙 기반 시뮬레이터로 먼저 볼 수 있습니다.", true);
+      return setStatus("추론 API는 Hugging Face 토큰이 필요합니다. 토큰 없이 쓰려면 위의 무료 공개 Space를 고르세요.", true);
     }
     const editFile = $("editFile").files[0];
     if (e.kind === "upload" && !editFile) { $("editFile").focus(); return setStatus("채점할 편집본 이미지를 고르세요.", true); }
@@ -192,7 +199,7 @@
     fd.append("seed", String(Math.floor(Math.random() * 1e6)));
     if (e.kind === "upload") fd.append("edited", editFile, editFile.name);
     const headers = {};
-    if (token && e.kind === "hosted") headers["X-HF-Token"] = token;
+    if (token && (e.kind === "hosted" || e.kind === "space")) headers["X-HF-Token"] = token;
 
     const verb = e.kind === "upload" ? "채점하는 중" : "장식 입히는 중";
     const t0 = performance.now();
@@ -206,7 +213,8 @@
     };
     tick();
     const timer = setInterval(tick, 500);
-    setStatus(e.kind === "hosted" ? "모델 서버가 그리는 동안 10~60초쯤 걸립니다."
+    setStatus(e.kind === "space" ? "공개 Space의 대기열을 거칩니다. 10초에서 2분쯤 걸립니다."
+      : e.kind === "hosted" ? "모델 서버가 그리는 동안 10~60초쯤 걸립니다."
       : e.kind === "local" ? "처음에는 모델을 내려받고 불러오느라 오래 걸립니다." : "");
 
     try {
@@ -284,6 +292,7 @@
     facts($("editFacts"), [
       ["요청", d.prompt],
       ["모델", d.engine.model],
+      ["실행한 곳", d.engine.space ? `Space ${d.engine.space}` : ""],
       ["보낸 지시문", d.engine.prompt_sent],
       ["읽어 낸 장식", d.engine.read_as],
       ["넣은 결함", d.engine.defect],

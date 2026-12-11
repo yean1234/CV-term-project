@@ -120,19 +120,22 @@ python -m demo                      # http://127.0.0.1:7860
 
 ### 편집 방법
 
-| 방법 | 모델 | 필요한 것 |
-|---|---|---|
-| Qwen-Image-Edit 2511 | `Qwen/Qwen-Image-Edit-2511` (Apache-2.0) | Hugging Face 토큰 |
-| FLUX.2 klein 4B | `black-forest-labs/FLUX.2-klein-4B` (Apache-2.0) | Hugging Face 토큰 |
-| FLUX.1 Kontext dev | `black-forest-labs/FLUX.1-Kontext-dev` (비상업 라이선스) | Hugging Face 토큰 |
-| 내 컴퓨터에서 실행 | `DEMO_LOCAL_MODEL` (기본 `timbrooks/instruct-pix2pix`) | torch, diffusers |
-| 규칙 기반 시뮬레이터 | 모델 아님. 합성 벤치마크의 장식·결함 생성기 | 없음 |
-| 편집본 직접 올리기 | 다른 도구로 만든 결과를 채점만 함 | 없음 |
+| 방법 | 모델 | 비용 | 필요한 것 |
+|---|---|---|---|
+| 공개 Space: FLUX.2 klein 4B | `black-forest-labs/FLUX.2-klein-4B` (Apache-2.0) | 무료 | 없음 (토큰은 선택) |
+| 공개 Space: Qwen-Image-Edit | `Qwen/Qwen-Image-Edit` (Apache-2.0) | 무료 | 없음 (토큰은 선택) |
+| 공개 Space: FLUX.1 Kontext dev | `black-forest-labs/FLUX.1-Kontext-dev` (비상업 라이선스) | 무료 | 없음 (토큰은 선택) |
+| 추론 API: Qwen-Image-Edit 2511, FLUX.2 klein 4B, FLUX.1 Kontext dev | 같은 계열 | 유료 | Hugging Face 토큰과 크레딧 |
+| 내 컴퓨터에서 실행 | `DEMO_LOCAL_MODEL` (기본 `timbrooks/instruct-pix2pix`) | 무료 | torch, diffusers |
+| 규칙 기반 시뮬레이터 | 모델 아님. 합성 벤치마크의 장식·결함 생성기 | 무료 | 없음 |
+| 편집본 직접 올리기 | 다른 도구로 만든 결과를 채점만 함 | 무료 | 없음 |
 
-- **호스팅 모델**은 [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers)로 호출합니다. GPU가 필요 없습니다. 토큰은 "Make calls to Inference Providers" 권한으로 만들고, 레포 루트의 `.env`에 `HF_TOKEN=hf_...`로 적거나 화면에 직접 넣습니다. 호출은 Hugging Face 계정에 사용량만큼 과금됩니다(PRO 계정에는 월 크레딧 포함).
-- **에셋이 밖으로 나갑니다.** 호스팅 모델을 쓰면 이미지가 Hugging Face와 추론 제공자 서버로 전송됩니다. NDA가 걸린 에셋은 로컬 실행이나 "편집본 직접 올리기"를 쓰세요. 데모 서버는 올린 이미지를 디스크에 저장하지 않습니다.
+- **공개 Space**는 각 모델의 공식 데모 Space를 Gradio API로 호출합니다. [ZeroGPU 한도](https://huggingface.co/docs/hub/spaces-zerogpu) 안에서 무료입니다. 토큰이 없으면 네트워크(IP)마다 하루 GPU 2분, 무료 계정 토큰을 넣으면 하루 5분입니다. 학교망처럼 여러 사람이 같은 IP를 쓰면 토큰 없는 한도가 이미 소진돼 있을 수 있으므로, 발표용으로는 무료 계정 토큰을 넣어 두는 편이 안전합니다. Space는 운영자가 API를 바꾸거나 내릴 수 있습니다.
+- **추론 API**는 [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers)로 호출합니다. 대기열이 없고 안정적이지만 사용량만큼 과금되며, 무료 계정에는 포함된 크레딧이 없습니다(PRO는 월 $2). 토큰은 "Make calls to Inference Providers" 권한으로 만듭니다.
+- **토큰**은 레포 루트의 `.env`에 `HF_TOKEN=hf_...`로 적거나 화면에 직접 넣습니다.
+- **에셋이 밖으로 나갑니다.** 공개 Space나 추론 API를 쓰면 이미지가 Hugging Face 쪽 서버로 전송됩니다. NDA가 걸린 에셋은 로컬 실행이나 "편집본 직접 올리기"를 쓰세요. 데모 서버는 올린 이미지를 디스크에 저장하지 않습니다.
 - **로컬 실행**은 `pip install -r requirements-demo-local.txt` 뒤에 쓸 수 있습니다. `DEMO_LOCAL_MODEL`에 diffusers 형식의 편집 모델 id를 넣으면 그 모델을 씁니다(예: `Qwen/Qwen-Image-Edit-2511`, `black-forest-labs/FLUX.1-Kontext-dev`, GPU 필요). 기본값인 InstructPix2Pix는 CPU에서도 돌지만 몇 분 걸리고 픽셀아트를 잘 유지하지 못합니다.
-- **시뮬레이터**는 요청에서 눈·전구·오너먼트와 양을 뜻하는 낱말만 읽어 규칙으로 그립니다. 이동, 배율, 영역 넘침, 디테일 손실을 일부러 넣을 수 있어서 토큰 없이도 두 채점기가 갈리는 경우를 볼 수 있습니다.
+- **시뮬레이터**는 요청에서 눈·전구·오너먼트와 양을 뜻하는 낱말만 읽어 규칙으로 그립니다. 이동, 배율, 영역 넘침, 디테일 손실을 일부러 넣을 수 있어서 모델 없이도 두 채점기가 갈리는 경우를 볼 수 있습니다.
 
 ### 모델에 보내는 방식
 
@@ -169,7 +172,7 @@ scripts/
   run_pairs.py                 실제 쌍 판정, 검증 B
 demo/
   server.py      FastAPI 앱 (/api/config, /api/sample, /api/edit)
-  editors.py     편집 모델 연결 (Hugging Face Inference Providers, 로컬 diffusers)
+  editors.py     편집 모델 연결 (Hugging Face 공개 Space, Inference Providers, 로컬 diffusers)
   pipeline.py    모델 입출력 프레이밍, SSIM·지표 채점, 겹쳐 볼 영역 생성
   simulator.py   규칙 기반 시뮬레이터 (모델 아님)
   static/        화면 (빌드 단계 없는 HTML/CSS/JS)

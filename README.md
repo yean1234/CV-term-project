@@ -105,6 +105,41 @@ python scripts/run_pairs.py --pairs path/to/pairs.csv --out private/human
 
 - 결과 해석: SSIM이 사람 라벨과 잘 안 맞으면 원인별 지표가 필요하다는 주장이 섭니다. SSIM이 이미 잘 맞으면 이 지표의 가치를 "걸러내기"가 아니라 "원인 진단"으로 낮춰 말합니다.
 
+## 웹 데모
+
+에셋 이미지와 자연어 요청을 넣으면 편집 모델이 테마를 입히고, 같은 편집본을 SSIM과 원인별 지표가 나란히 채점합니다.
+
+![demo](docs/demo.png)
+
+```bash
+pip install -r requirements-demo.txt
+python -m demo                      # http://127.0.0.1:7860
+```
+
+화면은 세 열입니다. 편집본, SSIM(점수와 SSIM 지도), 원인별 지표(원인마다 허용치 대비 막대, 편집본 위에 겹친 장식·넘침·사라진 윤곽)입니다. 맨 위 한 줄은 두 채점기의 판정이 같은지, 다르면 왜 다른지를 적습니다.
+
+### 편집 방법
+
+| 방법 | 모델 | 필요한 것 |
+|---|---|---|
+| Qwen-Image-Edit 2511 | `Qwen/Qwen-Image-Edit-2511` (Apache-2.0) | Hugging Face 토큰 |
+| FLUX.2 klein 4B | `black-forest-labs/FLUX.2-klein-4B` (Apache-2.0) | Hugging Face 토큰 |
+| FLUX.1 Kontext dev | `black-forest-labs/FLUX.1-Kontext-dev` (비상업 라이선스) | Hugging Face 토큰 |
+| 내 컴퓨터에서 실행 | `DEMO_LOCAL_MODEL` (기본 `timbrooks/instruct-pix2pix`) | torch, diffusers |
+| 규칙 기반 시뮬레이터 | 모델 아님. 합성 벤치마크의 장식·결함 생성기 | 없음 |
+| 편집본 직접 올리기 | 다른 도구로 만든 결과를 채점만 함 | 없음 |
+
+- **호스팅 모델**은 [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers)로 호출합니다. GPU가 필요 없습니다. 토큰은 "Make calls to Inference Providers" 권한으로 만들고, 레포 루트의 `.env`에 `HF_TOKEN=hf_...`로 적거나 화면에 직접 넣습니다. 호출은 Hugging Face 계정에 사용량만큼 과금됩니다(PRO 계정에는 월 크레딧 포함).
+- **에셋이 밖으로 나갑니다.** 호스팅 모델을 쓰면 이미지가 Hugging Face와 추론 제공자 서버로 전송됩니다. NDA가 걸린 에셋은 로컬 실행이나 "편집본 직접 올리기"를 쓰세요. 데모 서버는 올린 이미지를 디스크에 저장하지 않습니다.
+- **로컬 실행**은 `pip install -r requirements-demo-local.txt` 뒤에 쓸 수 있습니다. `DEMO_LOCAL_MODEL`에 diffusers 형식의 편집 모델 id를 넣으면 그 모델을 씁니다(예: `Qwen/Qwen-Image-Edit-2511`, `black-forest-labs/FLUX.1-Kontext-dev`, GPU 필요). 기본값인 InstructPix2Pix는 CPU에서도 돌지만 몇 분 걸리고 픽셀아트를 잘 유지하지 못합니다.
+- **시뮬레이터**는 요청에서 눈·전구·오너먼트와 양을 뜻하는 낱말만 읽어 규칙으로 그립니다. 이동, 배율, 영역 넘침, 디테일 손실을 일부러 넣을 수 있어서 토큰 없이도 두 채점기가 갈리는 경우를 볼 수 있습니다.
+
+### 모델에 보내는 방식
+
+편집 모델은 약 1메가픽셀에서 동작하므로 에셋을 그대로 보내지 않습니다. 정사각 캔버스 가운데에 놓고 **정수 배율**의 nearest-neighbor로 키워 1024×1024에 맞춘 뒤 보냅니다. 결과는 같은 배율의 면적 평균으로 줄여 원본 크기로 되돌립니다. 그래서 전처리 자체는 본체를 옮기거나 흐리지 않고(왕복 시 픽셀 단위로 동일, `tests/test_demo.py`), 지표가 잡는 이동·배율은 모델이 만든 것입니다. 요청 뒤에는 "모양·크기·위치와 배경을 유지하라"는 영어 지시문을 덧붙이며, 화면에서 끌 수 있습니다.
+
+SSIM의 통과 기준은 검증 A의 dev 세트에서 SSIM에 가장 유리하게 맞춘 값(0.90, 실루엣 안쪽 0.51)을 그대로 씁니다.
+
 ## 실행
 
 ```bash
@@ -132,5 +167,12 @@ structgate/
 scripts/
   run_synthetic_benchmark.py   검증 A
   run_pairs.py                 실제 쌍 판정, 검증 B
+demo/
+  server.py      FastAPI 앱 (/api/config, /api/sample, /api/edit)
+  editors.py     편집 모델 연결 (Hugging Face Inference Providers, 로컬 diffusers)
+  pipeline.py    모델 입출력 프레이밍, SSIM·지표 채점, 겹쳐 볼 영역 생성
+  simulator.py   규칙 기반 시뮬레이터 (모델 아님)
+  static/        화면 (빌드 단계 없는 HTML/CSS/JS)
+tests/test_demo.py             데모 스모크 테스트
 results/synthetic/             검증 A 결과 (표, 그림, 사례별 CSV)
 ```

@@ -1,0 +1,8 @@
+# Optional: run the editing model on this machine instead of a hosted provider.
+# Install the torch build that matches your GPU first (https://pytorch.org/get-started).
+-r requirements-demo.txt
+torch
+diffusers
+transformers
+accelerate
+safetensors

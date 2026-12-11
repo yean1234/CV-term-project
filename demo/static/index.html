@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>구조 유지 검사대</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2/dist/galmuri.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+
+<header class="top">
+  <h1>구조 유지 검사대</h1>
+  <p>픽셀아트 에셋에 테마를 입히고, 원본 구조가 남았는지 SSIM과 원인별 지표로 나란히 채점합니다.</p>
+</header>
+
+<main class="bench">
+
+  <form class="rail" id="form" novalidate>
+    <section class="step">
+      <h2><span class="num">1</span>원본 에셋</h2>
+      <label class="well drop" id="drop">
+        <input type="file" id="file" accept="image/png,image/jpeg,image/webp" class="sr">
+        <img id="origPreview" alt="고른 원본 에셋" hidden>
+        <span class="drop-hint" id="dropHint">이미지를 끌어다 놓거나 눌러서 고르세요</span>
+      </label>
+      <p class="fine" id="origMeta">배경이 투명하거나 단색인 에셋에서 정확합니다.</p>
+      <div class="samples" id="samples" role="group" aria-label="예시 에셋"></div>
+    </section>
+
+    <section class="step">
+      <h2><span class="num">2</span>입힐 테마</h2>
+      <textarea id="prompt" rows="3" maxlength="1000" aria-label="입힐 테마"
+        placeholder="예: 지붕과 윗면에 눈이 소복이 쌓이게 해 줘"></textarea>
+      <div class="chips" id="examples" role="group" aria-label="요청 예시"></div>
+    </section>
+
+    <section class="step">
+      <h2><span class="num">3</span>편집 방법</h2>
+      <div class="engines" id="engines" role="radiogroup" aria-label="편집 방법"></div>
+
+      <div class="sub" id="subToken" hidden>
+        <label for="token">Hugging Face 토큰</label>
+        <input type="password" id="token" autocomplete="off" spellcheck="false" placeholder="hf_…">
+        <p class="fine">이 탭에만 보관하고, 이 컴퓨터의 데모 서버를 거쳐 Hugging Face로만 보냅니다.
+          <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">토큰 만들기</a></p>
+      </div>
+      <p class="fine" id="subHosted" hidden>에셋 이미지가 Hugging Face와 추론 제공자 서버로 전송됩니다.
+        밖으로 내보내면 안 되는 에셋은 내 컴퓨터에서 실행하거나 편집본을 직접 올려 채점하세요.</p>
+      <div class="sub" id="subGuard" hidden>
+        <label class="check"><input type="checkbox" id="guard" checked>
+          <span>구조 유지 지시문 덧붙이기</span></label>
+        <p class="fine" id="guardText"></p>
+      </div>
+      <div class="sub" id="subDefect" hidden>
+        <label for="defect">일부러 넣을 결함</label>
+        <select id="defect"></select>
+        <p class="fine">결함을 넣으면 두 채점기가 어디서 갈리는지 바로 볼 수 있습니다.</p>
+      </div>
+      <div class="sub" id="subUpload" hidden>
+        <label for="editFile">편집본 이미지</label>
+        <input type="file" id="editFile" accept="image/png,image/jpeg,image/webp">
+        <p class="fine">원본과 같은 구도의 결과를 올리세요. 크기가 다르면 원본에 맞춥니다.</p>
+      </div>
+    </section>
+
+    <div class="go-bar">
+      <button type="submit" class="go" id="go"><span id="goLabel">장식 입히기</span></button>
+      <p class="fine status" id="status" role="status" aria-live="polite"></p>
+    </div>
+  </form>
+
+  <section class="results" id="results" aria-live="polite">
+
+    <div class="empty" id="empty">
+      <h2>아직 채점한 편집이 없습니다</h2>
+      <p>왼쪽에서 에셋과 테마를 정하고 <b>장식 입히기</b>를 누르면, 편집본과 두 채점기의 판정이 여기에 나란히 놓입니다.</p>
+      <ul class="legend-intro">
+        <li><b>SSIM</b>은 원본과 얼마나 달라졌는지를 숫자 하나로 냅니다.</li>
+        <li><b>원인별 지표</b>는 이동, 배율, 영역 넘침, 윤곽 손실, 교체 가운데 무엇이 깨졌는지를 따로 냅니다.</li>
+      </ul>
+    </div>
+
+    <div class="error" id="error" role="alert" hidden>
+      <h2>편집하지 못했습니다</h2>
+      <p id="errorText"></p>
+    </div>
+
+    <div class="out" id="out" hidden>
+      <div class="verdict" id="verdict">
+        <h2 id="verdictTitle"></h2>
+        <p id="verdictBody"></p>
+      </div>
+
+      <div class="cols">
+        <!-- the edit -->
+        <article class="col" id="colEdit">
+          <header class="col-head">
+            <h3>편집본</h3>
+            <span class="tag" id="engineTag"></span>
+          </header>
+          <div class="well view">
+            <img id="imgEdit" alt="편집본">
+            <img id="imgOrig" class="over" alt="" hidden>
+          </div>
+          <button type="button" class="ghost" id="blink" aria-pressed="false">누르고 있는 동안 원본 보기</button>
+          <dl class="facts" id="editFacts"></dl>
+          <ul class="warnings" id="warnings"></ul>
+        </article>
+
+        <!-- SSIM -->
+        <article class="col" id="colSsim">
+          <header class="col-head">
+            <h3>SSIM</h3>
+            <span class="stamp" id="ssimStamp"></span>
+          </header>
+          <div class="well view"><img id="imgMap" alt="SSIM 지도. 어두운 곳이 원본과 다르다고 본 영역"></div>
+          <p class="cap">어두울수록 원본과 다르다고 본 곳입니다. 장식인지 결함인지는 가리지 않습니다.</p>
+          <div class="rows" id="ssimRows"></div>
+        </article>
+
+        <!-- gate -->
+        <article class="col" id="colGate">
+          <header class="col-head">
+            <h3>원인별 지표</h3>
+            <span class="stamp" id="gateStamp"></span>
+          </header>
+          <div class="well view" id="gateView"><img id="imgGate" alt="편집본 위에 지표가 찾은 영역을 겹친 그림"></div>
+          <div class="layers" id="layers" role="group" aria-label="겹쳐 볼 영역"></div>
+          <div class="rows" id="gateRows"></div>
+          <dl class="facts" id="gateFacts"></dl>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

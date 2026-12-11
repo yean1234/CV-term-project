@@ -86,6 +86,29 @@ def test_uploaded_edit_is_scored_without_a_prompt():
     assert d["gate"]["passed"] and d["ssim"]["passed"] and d["compare"]["kind"] == "agree-pass"
 
 
+def test_uploaded_edit_of_another_size_and_with_transparency():
+    """A pair made elsewhere: the edit is 2x larger and has a transparent background."""
+    orig = _sample("house")                                   # RGBA, 256x256
+    rgba = cv2.imdecode(np.frombuffer(orig, np.uint8), cv2.IMREAD_UNCHANGED)
+    big = cv2.resize(rgba, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST)
+    ys, xs = np.nonzero(big[..., 3])
+    big[ys.min():ys.min() + 8, xs.min():xs.max()] = (255, 255, 255, 255)   # a strip of "snow" on the roof
+    ok, buf = cv2.imencode(".png", big)
+    r = client.post("/api/edit", data={"engine": "upload"},
+                    files={"image": ("o.png", orig, "image/png"), "edited": ("e.png", buf.tobytes(), "image/png")})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert _decode(d["edited"]).shape[:2] == (256, 256)
+    assert d["gate"]["causes"][0]["measured"].startswith("0.00") and not d["warnings"]
+
+
+def test_same_image_twice_is_flagged():
+    orig = _sample("rock")
+    r = client.post("/api/edit", data={"engine": "upload"},
+                    files={"image": ("o.png", orig, "image/png"), "edited": ("e.png", orig, "image/png")})
+    assert any("같은 이미지" in w for w in r.json()["warnings"])
+
+
 def test_hosted_model_path(monkeypatch):
     """The hosted path, with the provider call replaced: prompt guard, framing, scoring."""
     seen = {}

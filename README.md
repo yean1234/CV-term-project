@@ -128,12 +128,13 @@ python -m demo                      # http://127.0.0.1:7860
 | 추론 API: Qwen-Image-Edit 2511, FLUX.2 klein 4B, FLUX.1 Kontext dev | 같은 계열 | 유료 | Hugging Face 토큰과 크레딧 |
 | 내 컴퓨터에서 실행 | `DEMO_LOCAL_MODEL` (기본 `timbrooks/instruct-pix2pix`) | 무료 | torch, diffusers |
 | 규칙 기반 시뮬레이터 | 모델 아님. 합성 벤치마크의 장식·결함 생성기 | 무료 | 없음 |
-| 편집본 직접 올리기 | 다른 도구로 만든 결과를 채점만 함 | 무료 | 없음 |
+| 있는 편집본 채점하기 | 모델을 부르지 않음. 원본과 이미 만든 편집본을 올려 채점만 함 | 무료, 횟수 제한 없음 | 없음 |
 
+- **있는 편집본 채점하기**는 화면 맨 위에서 고르는 별도 모드입니다. 원본과 장식이 입혀진 이미지를 한 장씩 올리면 SSIM과 원인별 지표를 같은 화면에서 봅니다. 무료 한도를 다 썼을 때 뜨는 오류 화면에서도 바로 넘어갈 수 있습니다. 편집본은 원본과 같은 구도여야 하고, 크기가 다르면 원본 크기에 맞춥니다. 편집본의 투명 배경은 원본의 배경색으로 채웁니다.
 - **공개 Space**는 각 모델의 공식 데모 Space를 Gradio API로 호출합니다. [ZeroGPU 한도](https://huggingface.co/docs/hub/spaces-zerogpu) 안에서 무료입니다. 토큰이 없으면 네트워크(IP)마다 하루 GPU 2분, 무료 계정 토큰을 넣으면 하루 5분입니다. 학교망처럼 여러 사람이 같은 IP를 쓰면 토큰 없는 한도가 이미 소진돼 있을 수 있으므로, 발표용으로는 무료 계정 토큰을 넣어 두는 편이 안전합니다. Space는 운영자가 API를 바꾸거나 내릴 수 있습니다.
 - **추론 API**는 [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers)로 호출합니다. 대기열이 없고 안정적이지만 사용량만큼 과금되며, 무료 계정에는 포함된 크레딧이 없습니다(PRO는 월 $2). 토큰은 "Make calls to Inference Providers" 권한으로 만듭니다.
 - **토큰**은 레포 루트의 `.env`에 `HF_TOKEN=hf_...`로 적거나 화면에 직접 넣습니다.
-- **에셋이 밖으로 나갑니다.** 공개 Space나 추론 API를 쓰면 이미지가 Hugging Face 쪽 서버로 전송됩니다. NDA가 걸린 에셋은 로컬 실행이나 "편집본 직접 올리기"를 쓰세요. 데모 서버는 올린 이미지를 디스크에 저장하지 않습니다.
+- **에셋이 밖으로 나갑니다.** 공개 Space나 추론 API를 쓰면 이미지가 Hugging Face 쪽 서버로 전송됩니다. NDA가 걸린 에셋은 로컬 실행이나 "있는 편집본 채점하기"를 쓰세요. 데모 서버는 올린 이미지를 디스크에 저장하지 않습니다.
 - **로컬 실행**은 `pip install -r requirements-demo-local.txt` 뒤에 쓸 수 있습니다. `DEMO_LOCAL_MODEL`에 diffusers 형식의 편집 모델 id를 넣으면 그 모델을 씁니다(예: `Qwen/Qwen-Image-Edit-2511`, `black-forest-labs/FLUX.1-Kontext-dev`, GPU 필요). 기본값인 InstructPix2Pix는 CPU에서도 돌지만 몇 분 걸리고 픽셀아트를 잘 유지하지 못합니다.
 - **시뮬레이터**는 요청에서 눈·전구·오너먼트와 양을 뜻하는 낱말만 읽어 규칙으로 그립니다. 이동, 배율, 영역 넘침, 디테일 손실을 일부러 넣을 수 있어서 모델 없이도 두 채점기가 갈리는 경우를 볼 수 있습니다.
 

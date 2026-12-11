@@ -158,7 +158,11 @@ def _run(eng: editors.Engine, orig_bytes: bytes, edit_bytes: bytes | None, promp
     t0 = time.perf_counter()
     info = {"key": eng.key, "kind": eng.kind, "name": eng.name, "model": eng.model}
     if eng.kind == "upload":
-        e_rgb, _ = pipeline.decode_image(edit_bytes)
+        e_rgb, e_alpha = pipeline.decode_image(edit_bytes)
+        if e_alpha is not None:  # a transparent edit sits on the original's background, not on grey
+            e_rgb[~e_alpha] = pipeline.background_color(rgb).astype(np.uint8)
+        if e_rgb.shape == rgb.shape and np.array_equal(e_rgb, rgb):
+            warnings.append("원본과 편집본이 같은 이미지입니다. 편집본 자리에 장식을 입힌 결과를 올렸는지 확인해 주세요.")
         if abs(e_rgb.shape[0] / e_rgb.shape[1] - rgb.shape[0] / rgb.shape[1]) > 0.02:
             warnings.append("편집본의 가로세로 비율이 원본과 다릅니다. 원본 크기에 맞춰 늘려서 비교했습니다.")
         edit_img = pipeline.fit_to(e_rgb, rgb.shape[:2])

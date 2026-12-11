@@ -20,6 +20,11 @@
 <main class="bench">
 
   <form class="rail" id="form" novalidate>
+    <div class="mode" role="group" aria-label="할 일">
+      <button type="button" data-mode="make" aria-pressed="true">테마 입히기</button>
+      <button type="button" data-mode="score" aria-pressed="false">있는 편집본 채점하기</button>
+    </div>
+
     <section class="step">
       <h2><span class="num">1</span>원본 에셋</h2>
       <label class="well drop" id="drop">
@@ -31,14 +36,25 @@
       <div class="samples" id="samples" role="group" aria-label="예시 에셋"></div>
     </section>
 
-    <section class="step">
+    <section class="step" id="stepEdited" hidden>
+      <h2><span class="num">2</span>편집본</h2>
+      <label class="well drop" id="dropEdit">
+        <input type="file" id="editFile" accept="image/png,image/jpeg,image/webp" class="sr">
+        <img id="editPreview" alt="고른 편집본" hidden>
+        <span class="drop-hint">원본에 장식을 입힌 이미지를 끌어다 놓거나 눌러서 고르세요</span>
+      </label>
+      <p class="fine" id="editMeta">원본과 같은 구도여야 합니다. 크기가 다르면 원본 크기에 맞춥니다.</p>
+      <button type="button" class="ghost" id="swap">원본과 편집본 서로 바꾸기</button>
+    </section>
+
+    <section class="step" id="stepPrompt">
       <h2><span class="num">2</span>입힐 테마</h2>
       <textarea id="prompt" rows="3" maxlength="1000" aria-label="입힐 테마"
         placeholder="예: 지붕과 윗면에 눈이 소복이 쌓이게 해 줘"></textarea>
       <div class="chips" id="examples" role="group" aria-label="요청 예시"></div>
     </section>
 
-    <section class="step">
+    <section class="step" id="stepEngine">
       <h2><span class="num">3</span>편집 방법</h2>
       <div class="engines" id="engines" role="radiogroup" aria-label="편집 방법"></div>
 
@@ -50,7 +66,7 @@
           <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">토큰 만들기</a></p>
       </div>
       <p class="fine" id="subHosted" hidden>에셋 이미지가 Hugging Face(공개 Space 또는 추론 제공자) 서버로 전송됩니다.
-        밖으로 내보내면 안 되는 에셋은 내 컴퓨터에서 실행하거나 편집본을 직접 올려 채점하세요.</p>
+        밖으로 내보내면 안 되는 에셋은 내 컴퓨터에서 실행하거나, 위의 "있는 편집본 채점하기"를 쓰세요.</p>
       <div class="sub" id="subGuard" hidden>
         <label class="check"><input type="checkbox" id="guard" checked>
           <span>구조 유지 지시문 덧붙이기</span></label>
@@ -60,11 +76,6 @@
         <label for="defect">일부러 넣을 결함</label>
         <select id="defect"></select>
         <p class="fine">결함을 넣으면 두 채점기가 어디서 갈리는지 바로 볼 수 있습니다.</p>
-      </div>
-      <div class="sub" id="subUpload" hidden>
-        <label for="editFile">편집본 이미지</label>
-        <input type="file" id="editFile" accept="image/png,image/jpeg,image/webp">
-        <p class="fine">원본과 같은 구도의 결과를 올리세요. 크기가 다르면 원본에 맞춥니다.</p>
       </div>
     </section>
 
@@ -78,7 +89,7 @@
 
     <div class="empty" id="empty">
       <h2>아직 채점한 편집이 없습니다</h2>
-      <p>왼쪽에서 에셋과 테마를 정하고 <b>장식 입히기</b>를 누르면, 편집본과 두 채점기의 판정이 여기에 나란히 놓입니다.</p>
+      <p id="emptyText"></p>
       <ul class="legend-intro">
         <li><b>SSIM</b>은 원본과 얼마나 달라졌는지를 숫자 하나로 냅니다.</li>
         <li><b>원인별 지표</b>는 이동, 배율, 영역 넘침, 윤곽 손실, 교체 가운데 무엇이 깨졌는지를 따로 냅니다.</li>
@@ -86,8 +97,12 @@
     </div>
 
     <div class="error" id="error" role="alert" hidden>
-      <h2>편집하지 못했습니다</h2>
+      <h2 id="errorTitle">편집하지 못했습니다</h2>
       <p id="errorText"></p>
+      <div class="error-next" id="errorNext" hidden>
+        <p class="fine">모델을 쓸 수 없어도 채점은 할 수 있습니다. 다른 곳에서 이미 만든 편집본을 원본과 함께 올리면 두 채점기의 결과를 나란히 봅니다.</p>
+        <button type="button" class="ghost" id="errorScore">있는 편집본 채점하기</button>
+      </div>
     </div>
 
     <div class="out" id="out" hidden>

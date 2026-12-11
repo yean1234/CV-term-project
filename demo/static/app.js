@@ -11,8 +11,12 @@
 
   const state = {
     config: null,
+    mode: "make",          // "make": edit with a model, "score": grade an edit you already have
     original: null,        // Blob
     originalName: "",
+    edited: null,          // Blob, score mode only
+    editedName: "",
+    pasteSlot: null,
     engine: "sim",
     busy: false,
     layers: { decoration: true, overflow: true, edges_lost: true, silhouette: true, allowed: true },
@@ -75,6 +79,7 @@
     const free = cfg.engines.find((e) => e.kind === "space" && e.ready);
     selectEngine(free ? free.key : hasToken ? cfg.engines.find((e) => e.kind === "hosted").key : "sim");
     $("prompt").value = cfg.examples[0].text;
+    setMode("make");
     await pickSample("house", "집");
   }
 
@@ -83,6 +88,7 @@
     box.textContent = "";
     let group = "";
     for (const e of state.config.engines) {
+      if (e.kind === "upload") continue;   // grading an existing edit is its own mode
       const g = e.kind === "space" ? "무료 · Hugging Face 공개 Space"
         : e.kind === "hosted" ? "유료 · Hugging Face 추론 API" : "이 컴퓨터에서";
       if (g !== group) { box.append(el("div", "group-label", g)); group = g; }
@@ -127,45 +133,77 @@
     $("subHosted").hidden = !remote;
     $("subGuard").hidden = !(remote || e.kind === "local");
     $("subDefect").hidden = e.kind !== "sim";
-    $("subUpload").hidden = e.kind !== "upload";
-    $("goLabel").textContent = e.kind === "upload" ? "채점하기" : "장식 입히기";
-    $("prompt").closest(".step").classList.toggle("optional", e.kind === "upload");
   }
 
-  // ------------------------------------------------------------- original
-  function setOriginal(blob, name) {
-    state.original = blob;
-    state.originalName = name;
-    const img = $("origPreview");
+  // ----------------------------------------------------------------- mode
+  const goText = () => (state.mode === "score" ? "채점하기" : "장식 입히기");
+
+  function setMode(mode) {
+    state.mode = mode;
+    document.querySelectorAll(".mode button").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+    const score = mode === "score";
+    $("stepEdited").hidden = !score;
+    $("stepPrompt").hidden = score;
+    $("stepEngine").hidden = score;
+    $("goLabel").textContent = goText();
+    $("emptyText").textContent = score
+      ? "원본 에셋과 이미 장식을 입힌 편집본을 올리고 채점하기를 누르면, 두 채점기의 판정이 여기에 나란히 놓입니다. 모델을 부르지 않으므로 횟수 제한이 없습니다."
+      : "왼쪽에서 에셋과 테마를 정하고 장식 입히기를 누르면, 편집본과 두 채점기의 판정이 여기에 나란히 놓입니다.";
+    setStatus("");
+  }
+
+  // --------------------------------------------------------------- images
+  const SLOTS = {
+    original: { img: "origPreview", meta: "origMeta", drop: "drop", input: "file", blob: "original", name: "originalName" },
+    edited: { img: "editPreview", meta: "editMeta", drop: "dropEdit", input: "editFile", blob: "edited", name: "editedName" },
+  };
+
+  function setImage(slot, blob, name) {
+    const c = SLOTS[slot];
+    state[c.blob] = blob;
+    state[c.name] = name;
+    const img = $(c.img);
     if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
     img.onload = () => {
-      $("origMeta").textContent = `${name} · ${img.naturalWidth}×${img.naturalHeight}px`;
+      $(c.meta).textContent = `${name} · ${img.naturalWidth}×${img.naturalHeight}px`;
     };
     img.onerror = () => {
-      $("origMeta").textContent = "이 파일은 이미지로 읽을 수 없습니다. PNG, JPG, WebP를 올려 주세요.";
-      state.original = null;
+      $(c.meta).textContent = "이 파일은 이미지로 읽을 수 없습니다. PNG, JPG, WebP를 올려 주세요.";
+      state[c.blob] = null;
     };
     img.src = URL.createObjectURL(blob);
     img.hidden = false;
-    $("drop").classList.add("has");
+    $(c.drop).classList.add("has");
   }
 
   async function pickSample(kind, label) {
     const blob = await (await fetch(`/api/sample/${kind}`)).blob();
-    setOriginal(blob, `${label} 예시`);
+    setImage("original", blob, `${label} 예시`);
     document.querySelectorAll("#samples button").forEach((b) =>
       b.setAttribute("aria-pressed", String(b.dataset.kind === kind)));
   }
 
-  function takeFile(file) {
+  function takeFile(slot, file) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setStatus("이미지 파일만 올릴 수 있습니다.", true);
       return;
     }
     setStatus("");
-    setOriginal(file, file.name);
+    setImage(slot, file, file.name);
+    if (slot === "original") {
+      document.querySelectorAll("#samples button").forEach((b) => b.setAttribute("aria-pressed", "false"));
+    }
+  }
+
+  function swapImages() {
+    if (!state.original || !state.edited) return setStatus("원본과 편집본을 모두 올린 뒤에 바꿀 수 있습니다.", true);
+    const [o, on, e, en] = [state.original, state.originalName, state.edited, state.editedName];
+    setImage("original", e, en);
+    setImage("edited", o, on);
     document.querySelectorAll("#samples button").forEach((b) => b.setAttribute("aria-pressed", "false"));
+    setStatus("");
   }
 
   // ------------------------------------------------------------------ run
@@ -178,8 +216,9 @@
   async function run(ev) {
     ev.preventDefault();
     if (state.busy) return;
-    const e = state.config.engines.find((x) => x.key === state.engine);
-    const prompt = $("prompt").value.trim();
+    const scoring = state.mode === "score";
+    const e = state.config.engines.find((x) => (scoring ? x.kind === "upload" : x.key === state.engine));
+    const prompt = scoring ? "" : $("prompt").value.trim();
     const token = $("token").value.trim();
     if (!state.original) return setStatus("먼저 원본 에셋을 고르세요.", true);
     if (e.kind !== "upload" && !prompt) { $("prompt").focus(); return setStatus("어떤 장식을 입힐지 적어 주세요.", true); }
@@ -187,8 +226,8 @@
       $("token").focus();
       return setStatus("추론 API는 Hugging Face 토큰이 필요합니다. 토큰 없이 쓰려면 위의 무료 공개 Space를 고르세요.", true);
     }
-    const editFile = $("editFile").files[0];
-    if (e.kind === "upload" && !editFile) { $("editFile").focus(); return setStatus("채점할 편집본 이미지를 고르세요.", true); }
+    if (scoring && !state.edited) { $("editFile").focus(); return setStatus("채점할 편집본 이미지를 올리세요.", true); }
+    const names = scoring ? { original: state.originalName, edited: state.editedName } : null;
 
     const fd = new FormData();
     fd.append("image", state.original, "original.png");
@@ -197,11 +236,11 @@
     fd.append("guard", $("guard").checked ? "true" : "false");
     fd.append("defect", $("defect").value);
     fd.append("seed", String(Math.floor(Math.random() * 1e6)));
-    if (e.kind === "upload") fd.append("edited", editFile, editFile.name);
+    if (scoring) fd.append("edited", state.edited, "edited.png");
     const headers = {};
     if (token && (e.kind === "hosted" || e.kind === "space")) headers["X-HF-Token"] = token;
 
-    const verb = e.kind === "upload" ? "채점하는 중" : "장식 입히는 중";
+    const verb = scoring ? "채점하는 중" : "장식 입히는 중";
     const t0 = performance.now();
     state.busy = true;
     $("go").setAttribute("aria-busy", "true");
@@ -221,11 +260,13 @@
       const res = await fetch("/api/edit", { method: "POST", body: fd, headers });
       const data = await res.json().catch(() => ({ detail: `서버가 알 수 없는 응답을 보냈습니다 (HTTP ${res.status}).` }));
       if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "요청을 처리하지 못했습니다.");
-      render(data);
+      render(data, names);
       setStatus("");
     } catch (err) {
       const msg = err instanceof TypeError ? "데모 서버에 연결하지 못했습니다. 서버가 실행 중인지 확인해 주세요." : err.message;
+      $("errorTitle").textContent = scoring ? "채점하지 못했습니다" : "편집하지 못했습니다";
       $("errorText").textContent = msg;
+      $("errorNext").hidden = scoring;
       $("error").hidden = false;
       $("empty").hidden = true;
       $("out").hidden = true;
@@ -235,7 +276,7 @@
       state.busy = false;
       $("go").removeAttribute("aria-busy");
       $("out").classList.remove("stale");
-      $("goLabel").textContent = e.kind === "upload" ? "채점하기" : "장식 입히기";
+      $("goLabel").textContent = goText();
     }
   }
 
@@ -273,7 +314,7 @@
     dl.hidden = !dl.children.length;
   }
 
-  function render(d) {
+  function render(d, names) {
     $("empty").hidden = true;
     $("error").hidden = true;
     $("out").hidden = false;
@@ -288,8 +329,10 @@
     // the edit
     $("imgEdit").src = d.edited;
     $("imgOrig").src = d.original;
-    $("engineTag").textContent = d.engine.name;
+    $("engineTag").textContent = d.engine.kind === "upload" ? "직접 올린 편집본" : d.engine.name;
     facts($("editFacts"), [
+      ["원본 파일", names && names.original],
+      ["편집본 파일", names && names.edited],
       ["요청", d.prompt],
       ["모델", d.engine.model],
       ["실행한 곳", d.engine.space ? `Space ${d.engine.space}` : ""],
@@ -388,14 +431,29 @@
   // --------------------------------------------------------------- events
   function wire() {
     $("form").addEventListener("submit", run);
-    $("file").addEventListener("change", (e) => takeFile(e.target.files[0]));
-    const drop = $("drop");
-    ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("drag"); }));
-    ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("drag"); }));
-    drop.addEventListener("drop", (e) => takeFile(e.dataTransfer.files[0]));
+    for (const [slot, c] of Object.entries(SLOTS)) {
+      const drop = $(c.drop);
+      $(c.input).addEventListener("change", (e) => takeFile(slot, e.target.files[0]));
+      ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("drag"); }));
+      ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("drag"); }));
+      drop.addEventListener("drop", (e) => takeFile(slot, e.dataTransfer.files[0]));
+      ["pointerenter", "focusin"].forEach((t) => drop.addEventListener(t, () => { state.pasteSlot = slot; }));
+    }
+    // a pasted image goes to the well last pointed at; in score mode the edit is the usual one
     document.addEventListener("paste", (e) => {
       const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
-      if (f) takeFile(f);
+      if (!f) return;
+      const slot = state.mode === "score" ? (state.pasteSlot || "edited") : "original";
+      takeFile(slot, f);
+    });
+    document.querySelectorAll(".mode button").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+    $("swap").addEventListener("click", swapImages);
+    $("errorScore").addEventListener("click", () => {
+      setMode("score");
+      $("error").hidden = true;
+      $("empty").hidden = false;
+      $("stepEdited").scrollIntoView({ behavior: "smooth", block: "center" });
+      $("editFile").focus({ preventScroll: true });
     });
     $("token").addEventListener("input", () => {
       sessionStorage.setItem("hf_token", $("token").value.trim());

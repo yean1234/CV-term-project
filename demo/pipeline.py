@@ -48,7 +48,7 @@ def decode_image(data: bytes) -> tuple[np.ndarray, np.ndarray | None]:
     """bytes -> (RGB uint8, alpha mask or None).  Transparent pixels become flat grey."""
     im = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
     if im is None:
-        raise ImageError("이미지를 읽을 수 없습니다. PNG, JPG, WebP 파일을 올려 주세요.")
+        raise ImageError("이미지를 읽을 수 없습니다. PNG, JPG, WebP만 됩니다.")
     if im.dtype != np.uint8:
         im = cv2.convertScaleAbs(im, alpha=255.0 / float(np.iinfo(im.dtype).max))
     if im.ndim == 2:
@@ -203,12 +203,12 @@ CAUSE_LABEL = {
 
 # what a pipeline would do with each verdict (the reason a single score is not enough)
 CAUSE_ACTION = {
-    "shift": "다시 생성할 필요 없이 위치만 되돌리면 됩니다.",
-    "scale": "크기를 원래 배율로 되돌리거나 다시 생성합니다.",
-    "overflow": "허용 영역 밖으로 나간 장식만 잘라 내면 됩니다.",
-    "silhouette": "본체 일부가 배경으로 사라졌습니다. 다시 생성합니다.",
-    "structure": "본체의 윤곽이나 질감이 뭉개졌습니다. 다시 생성합니다.",
-    "replaced": "본체가 다른 그림으로 바뀌었습니다. 다시 생성합니다.",
+    "shift": "위치만 보정하면 됩니다.",
+    "scale": "크기를 보정하거나 다시 생성해야 합니다.",
+    "overflow": "넘친 부분만 잘라내면 됩니다.",
+    "silhouette": "본체 일부가 사라져서 다시 생성해야 합니다.",
+    "structure": "윤곽이나 질감이 뭉개져서 다시 생성해야 합니다.",
+    "replaced": "본체가 바뀌어서 다시 생성해야 합니다.",
 }
 
 
@@ -224,28 +224,28 @@ def _causes(r, p: GateParams) -> list[dict]:
 
     struct_bits = []
     if not math.isnan(r.edge_recall):
-        struct_bits.append(f"윤곽 {r.edge_recall:.0%} 유지")
+        struct_bits.append(f"윤곽 {r.edge_recall:.0%}")
     if not math.isnan(r.detail_ratio):
-        struct_bits.append(f"디테일 {min(r.detail_ratio, 1.0):.0%} 유지")
+        struct_bits.append(f"디테일 {min(r.detail_ratio, 1.0):.0%}")
     return [
-        row("shift", f"{r.shift_artpx:.2f} 아트px", f"{p.max_shift:g} 아트px까지",
-            f"x {r.dx:+.1f}px, y {r.dy:+.1f}px (접지점 기준)"),
-        row("scale", f"{r.scale:.3f}배", f"±{p.max_scale_err:.0%}까지"),
-        row("overflow", f"본체 면적의 {r.overflow_ratio:.1%}", f"{p.max_overflow:.0%}까지",
-            f"실루엣에서 {p.margin_px:g} 아트px 안쪽까지는 장식 허용"),
-        row("silhouette", f"{1 - r.sil_recall:.1%} 사라짐", f"{1 - p.min_sil_recall:.0%}까지"),
-        row("structure", ", ".join(struct_bits) or "잴 윤곽이 부족함",
+        row("shift", f"{r.shift_artpx:.2f} 아트px", f"{p.max_shift:g} 아트px",
+            f"x {r.dx:+.1f}px, y {r.dy:+.1f}px, 바닥 중앙 기준"),
+        row("scale", f"{r.scale:.3f}배", f"±{p.max_scale_err:.0%}"),
+        row("overflow", f"본체의 {r.overflow_ratio:.1%}", f"{p.max_overflow:.0%}",
+            f"실루엣 바깥 {p.margin_px:g} 아트px까지는 장식 허용"),
+        row("silhouette", f"{1 - r.sil_recall:.1%} 손실", f"{1 - p.min_sil_recall:.0%}"),
+        row("structure", ", ".join(struct_bits) + " 유지" if struct_bits else "윤곽 부족",
             f"윤곽 {p.min_edge_recall:.0%}, 디테일 {p.min_detail_ratio:.0%} 이상",
-            "장식이 가리지 않은 원본 윤곽만 셉니다"),
-        row("replaced", f"본체의 {r.body_changed:.0%}가 바뀜", f"{p.max_body_changed:.0%}까지",
-            "정렬한 뒤에도 달라진 본체 면적"),
+            "장식에 가려지지 않은 원본 윤곽 기준"),
+        row("replaced", f"본체의 {r.body_changed:.0%} 변경", f"{p.max_body_changed:.0%}",
+            "정렬 후에도 달라진 본체 면적"),
     ]
 
 
 def score(orig: np.ndarray, omask: np.ndarray, edit: np.ndarray) -> dict:
     """Everything the page shows for one (original, edit) pair."""
     if omask.sum() < 16:
-        raise ImageError("원본에서 물체를 찾지 못했습니다. 배경이 투명하거나 단색인 에셋을 올려 주세요.")
+        raise ImageError("원본에서 물체를 찾지 못했습니다. 투명 배경이나 단색 배경 이미지를 쓰세요.")
     p = GateParams()
     r = analyze(orig, omask, edit, p=p)
     th = ssim_thresholds()
@@ -292,18 +292,17 @@ def score(orig: np.ndarray, omask: np.ndarray, edit: np.ndarray) -> dict:
 
 
 def _compare(ssim: dict, gate: dict, r) -> dict:
-    """One sentence on whether the two graders agree, and why not when they do not."""
+    """Whether the two graders agree, and the reason when they do not."""
     s_ok, g_ok = ssim["passed"], gate["passed"]
+    cause = gate["primary_label"]
     if s_ok and g_ok:
-        return {"kind": "agree-pass", "title": "두 채점기 모두 통과",
-                "body": "편집본이 원본과 충분히 비슷하고, 깨진 원인도 없습니다."}
+        return {"kind": "agree-pass", "title": "둘 다 통과", "body": "SSIM과 지표 모두 기준 안입니다."}
     if not s_ok and not g_ok:
-        return {"kind": "agree-fail", "title": "두 채점기 모두 탈락",
-                "body": f"SSIM은 탈락이라는 것만 알려 줍니다. 지표가 짚은 원인은 {gate['primary_label']}입니다. "
-                        + gate["action"]}
+        return {"kind": "agree-fail", "title": "둘 다 탈락",
+                "body": f"지표가 잡은 원인은 {cause}입니다. " + gate["action"]}
     if s_ok:
-        return {"kind": "ssim-missed", "title": "SSIM은 통과시켰지만 지표는 탈락시켰습니다",
-                "body": f"전체 유사도는 높지만 지표가 짚은 원인은 {gate['primary_label']}입니다. " + gate["action"]}
-    return {"kind": "ssim-overkill", "title": "SSIM은 탈락시켰지만 지표는 통과시켰습니다",
-            "body": f"SSIM 점수를 깎은 것은 새로 얹힌 장식입니다(본체 면적의 {r.deco_ratio:.0%}). "
-                    "본체의 위치, 크기, 윤곽은 허용치 안에 있습니다."}
+        return {"kind": "ssim-missed", "title": "SSIM 통과, 지표 탈락",
+                "body": f"SSIM 점수는 높지만 {cause} 때문에 지표에서 탈락했습니다. " + gate["action"]}
+    return {"kind": "ssim-overkill", "title": "SSIM 탈락, 지표 통과",
+            "body": f"장식이 본체 면적의 {r.deco_ratio:.0%}를 덮어서 SSIM이 내려갔습니다. "
+                    "위치, 크기, 윤곽은 허용치 안입니다."}

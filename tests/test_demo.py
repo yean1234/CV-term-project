@@ -55,8 +55,7 @@ def test_model_output_of_another_size_is_mapped_back():
 def test_config_lists_engines():
     cfg = client.get("/api/config").json()
     keys = [e["key"] for e in cfg["engines"]]
-    assert {"space-klein", "space-qwen", "space-kontext", "qwen-edit", "flux2-klein", "flux-kontext",
-            "local", "sim", "upload"} <= set(keys)
+    assert keys == ["space-klein", "space-qwen", "space-kontext", "local", "sim", "upload"]
     assert all(e.space in editors._SPACE_CALLS for e in editors.ENGINES if e.kind == "space")
     assert 0 < cfg["thresholds"]["ssim"] < 1
 
@@ -109,33 +108,11 @@ def test_same_image_twice_is_flagged():
     assert any("같은 이미지" in w for w in r.json()["warnings"])
 
 
-def test_hosted_model_path(monkeypatch):
-    """The hosted path, with the provider call replaced: prompt guard, framing, scoring."""
-    seen = {}
-
-    def fake(engine, canvas, prompt, token):
-        seen.update(model=engine.model, prompt=prompt, token=token, shape=canvas.shape)
-        out = canvas.copy()
-        out[:40] = 255  # "snow" along the top of the frame, far from the body
-        return out
-
-    monkeypatch.setattr(editors, "run_hosted", fake)
-    r = client.post("/api/edit", files={"image": ("o.png", _sample(), "image/png")},
-                    data={"prompt": "눈을 얹어 줘", "engine": "qwen-edit"}, headers={"X-HF-Token": "hf_test"})
-    assert r.status_code == 200, r.text
-    d = r.json()
-    assert seen["model"] == "Qwen/Qwen-Image-Edit-2511" and seen["token"] == "hf_test"
-    assert seen["shape"] == (1024, 1024, 3)
-    assert seen["prompt"].startswith("눈을 얹어 줘.") and editors.GUARD in seen["prompt"]
-    assert d["engine"]["prompt_sent"] == seen["prompt"]
-    assert "overflow" in [x["key"] for x in d["gate"]["reasons"]]
-
-
 def test_free_space_path_needs_no_token(monkeypatch):
     seen = {}
 
     def fake(engine, canvas, prompt, token):
-        seen.update(space=engine.space, token=token, shape=canvas.shape)
+        seen.update(space=engine.space, token=token, shape=canvas.shape, prompt=prompt)
         return canvas
 
     monkeypatch.delenv("HF_TOKEN", raising=False)
@@ -144,21 +121,21 @@ def test_free_space_path_needs_no_token(monkeypatch):
     r = client.post("/api/edit", files={"image": ("o.png", _sample(), "image/png")},
                     data={"prompt": "눈을 얹어 줘", "engine": "space-klein"})
     assert r.status_code == 200, r.text
-    assert seen == {"space": "black-forest-labs/FLUX.2-klein-4B", "token": "", "shape": (1024, 1024, 3)}
-    assert r.json()["gate"]["passed"] and r.json()["engine"]["space"] == seen["space"]
+    assert (seen["space"], seen["token"], seen["shape"]) == ("black-forest-labs/FLUX.2-klein-4B", "", (1024, 1024, 3))
+    assert seen["prompt"].startswith("눈을 얹어 줘.") and editors.GUARD in seen["prompt"]
+    assert r.json()["gate"]["passed"] and r.json()["engine"]["prompt_sent"] == seen["prompt"]
 
 
 def test_space_quota_error_says_what_to_do():
     e = editors._space_error(RuntimeError("You have exceeded your ZeroGPU runs limit. Authenticate with ..."), False)
     assert e.status == 429 and "토큰" in str(e)
+    assert "24시간" in str(editors._space_error(RuntimeError("ZeroGPU quota exceeded"), True))
 
 
 def test_errors_are_readable(monkeypatch):
-    monkeypatch.delenv("HF_TOKEN", raising=False)
-    monkeypatch.delenv("HUGGING_FACE_HUB_TOKEN", raising=False)
     img = ("o.png", _sample(), "image/png")
     r = client.post("/api/edit", files={"image": img}, data={"prompt": "눈", "engine": "qwen-edit"})
-    assert r.status_code == 401 and "토큰" in r.json()["detail"]
+    assert r.status_code == 400          # the paid engines are gone
     r = client.post("/api/edit", files={"image": img}, data={"prompt": "", "engine": "sim"})
     assert r.status_code == 400
     r = client.post("/api/edit", files={"image": ("o.png", b"not an image", "image/png")},

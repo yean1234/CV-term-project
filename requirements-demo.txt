@@ -1,8 +1,6 @@
-# Web demo (python -m demo). Installs on top of requirements.txt.
+# Web demo (python run_demo.py). Installs on top of requirements.txt.
 -r requirements.txt
 fastapi>=0.110
 uvicorn>=0.29
 python-multipart>=0.0.9
-huggingface_hub>=0.34
 gradio_client>=1.4
-pillow>=10

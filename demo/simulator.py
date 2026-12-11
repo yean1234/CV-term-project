@@ -15,11 +15,11 @@ from structgate.gate import background_color, estimate_pixel_size
 from structgate.synth import _dilate, _lights, _ornaments, _overflow, _regen_noise, _snow
 
 DEFECTS = {
-    "none": "결함 없음",
-    "shift": "본체를 2 아트px 옮기기",
-    "scale": "본체를 12% 키우기",
-    "overflow": "장식을 영역 밖으로 넘치게",
-    "structure_loss": "본체 디테일 뭉개기",
+    "none": "없음",
+    "shift": "2 아트px 이동",
+    "scale": "12% 확대",
+    "overflow": "영역 밖으로 넘침",
+    "structure_loss": "디테일 뭉갬",
 }
 
 _KEYWORDS = {
@@ -125,5 +125,5 @@ def simulate(orig: np.ndarray, omask: np.ndarray, prompt: str, defect: str = "no
     edit = _regen_noise(np.clip(out, 0, 255).astype(np.uint8), rng)
     names = {"snow": "눈", "lights": "전구줄", "ornaments": "오너먼트"}
     amount = {"light": "적게", "medium": "보통", "heavy": "많이"}[level]
-    info = {"read_as": f"{', '.join(names[x] for x in kinds)} · {amount}", "defect": defect, "px": int(k)}
+    info = {"read_as": f"{', '.join(names[x] for x in kinds)} ({amount})", "defect": defect, "px": int(k)}
     return edit, info

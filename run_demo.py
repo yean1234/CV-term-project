@@ -39,15 +39,15 @@ def main() -> int:
         return 1
     py = venv_python()
     if not py.exists():
-        print("처음 실행입니다. 가상 환경(.venv)을 만듭니다…")
+        print(".venv 만드는 중…")
         venv.create(VENV, with_pip=True)
     want = requirements_hash()
     if not STAMP.exists() or STAMP.read_text().strip() != want:
-        print("필요한 패키지를 설치합니다. 처음에는 몇 분 걸립니다…")
+        print("패키지 설치 중… 처음에는 몇 분 걸립니다.")
         r = subprocess.run([str(py), "-m", "pip", "install", "--disable-pip-version-check", "-q",
                             "-r", str(REQS[0])], cwd=ROOT)
         if r.returncode != 0:
-            print("\n패키지 설치에 실패했습니다. 위의 오류를 확인한 뒤 다시 실행해 주세요.")
+            print("\n패키지 설치 실패. 위 오류를 확인하세요.")
             return r.returncode
         STAMP.write_text(want)
     args = sys.argv[1:]

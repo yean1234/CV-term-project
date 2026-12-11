@@ -107,7 +107,7 @@ python scripts/run_pairs.py --pairs path/to/pairs.csv --out private/human
 
 ## 웹 데모
 
-에셋 이미지와 자연어 요청을 넣으면 편집 모델이 테마를 입히고, 같은 편집본을 SSIM과 원인별 지표가 나란히 채점합니다.
+이미지와 프롬프트를 넣으면 편집 모델이 테마를 입히고, 그 결과를 SSIM과 원인별 지표로 채점합니다.
 
 ![demo](docs/demo.png)
 
@@ -115,37 +115,43 @@ python scripts/run_pairs.py --pairs path/to/pairs.csv --out private/human
 python run_demo.py
 ```
 
-처음 실행하면 `.venv`를 만들고 필요한 패키지를 설치한 뒤(몇 분) 브라우저에서 `http://127.0.0.1:7860`을 엽니다. 다음부터는 바로 뜹니다. Python 3.9 이상이 필요합니다. 끝낼 때는 터미널에서 Ctrl+C를 누릅니다.
+첫 실행 때 `.venv`를 만들고 패키지를 설치합니다(몇 분). 끝나면 브라우저에 `http://127.0.0.1:7860`이 열립니다. Python 3.9 이상이 필요하고, 종료는 Ctrl+C입니다.
 
-직접 환경을 관리한다면 `pip install -r requirements-demo.txt` 뒤에 `python -m demo`로 실행해도 됩니다. 포트는 `--port 8000`처럼 바꿉니다.
+가상환경을 직접 관리한다면 `pip install -r requirements-demo.txt` 후 `python -m demo`로 실행합니다. 포트는 `--port 8000`으로 바꿉니다.
 
-화면은 세 열입니다. 편집본, SSIM(점수와 SSIM 지도), 원인별 지표(원인마다 허용치 대비 막대, 편집본 위에 겹친 장식·넘침·사라진 윤곽)입니다. 맨 위 한 줄은 두 채점기의 판정이 같은지, 다르면 왜 다른지를 적습니다.
+결과 화면은 편집본, SSIM(점수와 SSIM 맵), 원인별 지표(원인마다 허용치 대비 막대, 편집본 위 오버레이) 세 열입니다. 맨 위 줄에 두 판정이 같은지 다른지가 나옵니다.
 
-### 편집 방법
+### 모델
 
-| 방법 | 모델 | 비용 | 필요한 것 |
-|---|---|---|---|
-| 공개 Space: FLUX.2 klein 4B | `black-forest-labs/FLUX.2-klein-4B` (Apache-2.0) | 무료 | 없음 (토큰은 선택) |
-| 공개 Space: Qwen-Image-Edit | `Qwen/Qwen-Image-Edit` (Apache-2.0) | 무료 | 없음 (토큰은 선택) |
-| 공개 Space: FLUX.1 Kontext dev | `black-forest-labs/FLUX.1-Kontext-dev` (비상업 라이선스) | 무료 | 없음 (토큰은 선택) |
-| 추론 API: Qwen-Image-Edit 2511, FLUX.2 klein 4B, FLUX.1 Kontext dev | 같은 계열 | 유료 | Hugging Face 토큰과 크레딧 |
-| 내 컴퓨터에서 실행 | `DEMO_LOCAL_MODEL` (기본 `timbrooks/instruct-pix2pix`) | 무료 | torch, diffusers |
-| 규칙 기반 시뮬레이터 | 모델 아님. 합성 벤치마크의 장식·결함 생성기 | 무료 | 없음 |
-| 있는 편집본 채점하기 | 모델을 부르지 않음. 원본과 이미 만든 편집본을 올려 채점만 함 | 무료, 횟수 제한 없음 | 없음 |
+| 선택지 | 모델 | 준비물 |
+|---|---|---|
+| FLUX.2 klein 4B | Hugging Face Space `black-forest-labs/FLUX.2-klein-4B` (Apache-2.0) | 없음 |
+| Qwen-Image-Edit | Hugging Face Space `Qwen/Qwen-Image-Edit` (Apache-2.0) | 없음 |
+| FLUX.1 Kontext dev | Hugging Face Space `black-forest-labs/FLUX.1-Kontext-Dev` (비상업 라이선스) | 없음 |
+| 로컬 모델 | `DEMO_LOCAL_MODEL` (기본 `timbrooks/instruct-pix2pix`) | torch, diffusers |
+| 시뮬레이터 | 모델 아님. 합성 벤치마크의 장식·결함 생성기 | 없음 |
 
-- **있는 편집본 채점하기**는 화면 맨 위에서 고르는 별도 모드입니다. 원본과 장식이 입혀진 이미지를 한 장씩 올리면 SSIM과 원인별 지표를 같은 화면에서 봅니다. 무료 한도를 다 썼을 때 뜨는 오류 화면에서도 바로 넘어갈 수 있습니다. 편집본은 원본과 같은 구도여야 하고, 크기가 다르면 원본 크기에 맞춥니다. 편집본의 투명 배경은 원본의 배경색으로 채웁니다.
-- **공개 Space**는 각 모델의 공식 데모 Space를 Gradio API로 호출합니다. [ZeroGPU 한도](https://huggingface.co/docs/hub/spaces-zerogpu) 안에서 무료입니다. 토큰이 없으면 네트워크(IP)마다 하루 GPU 2분, 무료 계정 토큰을 넣으면 하루 5분입니다. 학교망처럼 여러 사람이 같은 IP를 쓰면 토큰 없는 한도가 이미 소진돼 있을 수 있으므로, 발표용으로는 무료 계정 토큰을 넣어 두는 편이 안전합니다. Space는 운영자가 API를 바꾸거나 내릴 수 있습니다.
-- **추론 API**는 [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers)로 호출합니다. 대기열이 없고 안정적이지만 사용량만큼 과금되며, 무료 계정에는 포함된 크레딧이 없습니다(PRO는 월 $2). 토큰은 "Make calls to Inference Providers" 권한으로 만듭니다.
-- **토큰**은 레포 루트의 `.env`에 `HF_TOKEN=hf_...`로 적거나 화면에 직접 넣습니다.
-- **에셋이 밖으로 나갑니다.** 공개 Space나 추론 API를 쓰면 이미지가 Hugging Face 쪽 서버로 전송됩니다. NDA가 걸린 에셋은 로컬 실행이나 "있는 편집본 채점하기"를 쓰세요. 데모 서버는 올린 이미지를 디스크에 저장하지 않습니다.
-- **로컬 실행**은 `pip install -r requirements-demo-local.txt` 뒤에 쓸 수 있습니다. `DEMO_LOCAL_MODEL`에 diffusers 형식의 편집 모델 id를 넣으면 그 모델을 씁니다(예: `Qwen/Qwen-Image-Edit-2511`, `black-forest-labs/FLUX.1-Kontext-dev`, GPU 필요). 기본값인 InstructPix2Pix는 CPU에서도 돌지만 몇 분 걸리고 픽셀아트를 잘 유지하지 못합니다.
-- **시뮬레이터**는 요청에서 눈·전구·오너먼트와 양을 뜻하는 낱말만 읽어 규칙으로 그립니다. 이동, 배율, 영역 넘침, 디테일 손실을 일부러 넣을 수 있어서 모델 없이도 두 채점기가 갈리는 경우를 볼 수 있습니다.
+전부 무료입니다.
+
+- Space 세 개는 각 모델의 공식 데모 Space를 Gradio API로 호출합니다. [ZeroGPU 한도](https://huggingface.co/docs/hub/spaces-zerogpu)가 걸려 있어서 토큰 없이는 IP당 하루 GPU 2분, 무료 계정 토큰을 넣으면 하루 5분입니다. 한 장에 수십 초를 쓰므로 하루에 몇 장 정도입니다. 학교망은 IP를 같이 써서 토큰 없는 한도가 이미 차 있을 수 있습니다.
+- 토큰은 화면에 넣거나 레포 루트 `.env`에 `HF_TOKEN=hf_...`로 적습니다. `.env`는 커밋되지 않습니다.
+- Space를 쓰면 이미지가 Hugging Face 서버로 나갑니다. NDA가 걸린 에셋은 로컬 모델이나 편집본 채점을 쓰세요. 데모 서버는 올린 이미지를 저장하지 않습니다.
+- 로컬 모델은 `pip install -r requirements-demo-local.txt` 후에 쓸 수 있습니다. `DEMO_LOCAL_MODEL`에 diffusers 형식 편집 모델 id를 넣으면 그 모델로 바뀝니다(GPU 필요). 기본값 InstructPix2Pix는 CPU에서도 돌지만 한 장에 몇 분 걸리고 픽셀아트를 잘 못 지킵니다.
+- 시뮬레이터는 프롬프트에서 눈, 전구, 오너먼트와 양을 뜻하는 단어만 읽어서 규칙으로 그립니다. 이동, 확대, 영역 넘침, 디테일 뭉갬을 일부러 넣을 수 있어서 모델 없이도 두 채점이 갈리는 경우를 볼 수 있습니다.
+
+### 편집본 채점
+
+화면 위쪽에서 "편집본 채점"을 고르면 모델을 부르지 않고 채점만 합니다. 원본과 이미 만들어 둔 편집본을 한 장씩 올립니다. 횟수 제한이 없어서 Space 한도를 다 썼을 때 쓰면 됩니다.
+
+편집본은 원본과 구도가 같아야 합니다. 크기가 다르면 원본 크기로 맞추고, 편집본 배경이 투명하면 원본 배경색으로 채웁니다.
 
 ### 모델에 보내는 방식
 
-편집 모델은 약 1메가픽셀에서 동작하므로 에셋을 그대로 보내지 않습니다. 정사각 캔버스 가운데에 놓고 **정수 배율**의 nearest-neighbor로 키워 1024×1024에 맞춘 뒤 보냅니다. 결과는 같은 배율의 면적 평균으로 줄여 원본 크기로 되돌립니다. 그래서 전처리 자체는 본체를 옮기거나 흐리지 않고(왕복 시 픽셀 단위로 동일, `tests/test_demo.py`), 지표가 잡는 이동·배율은 모델이 만든 것입니다. 요청 뒤에는 "모양·크기·위치와 배경을 유지하라"는 영어 지시문을 덧붙이며, 화면에서 끌 수 있습니다.
+편집 모델은 1메가픽셀 근처에서 동작해서 에셋을 그대로 보내지 않습니다. 정사각 캔버스 가운데에 놓고 정수 배율 nearest-neighbor로 1024×1024까지 키워서 보내고, 결과는 같은 배율의 면적 평균으로 줄여 원본 크기로 되돌립니다. 이 왕복은 픽셀 단위로 원본과 같습니다(`tests/test_demo.py`). 따라서 지표에 잡히는 이동과 배율은 모델이 만든 것입니다. 프롬프트 뒤에는 모양, 크기, 위치, 배경을 유지하라는 영어 문장을 붙이며 화면에서 끌 수 있습니다.
 
-SSIM의 통과 기준은 검증 A의 dev 세트에서 SSIM에 가장 유리하게 맞춘 값(0.90, 실루엣 안쪽 0.51)을 그대로 씁니다.
+### SSIM 값
+
+SSIM은 `skimage.metrics.structural_similarity`가 내는 값 그대로입니다(그레이스케일, `data_range=255`, 기본 7×7 윈도우). 마스크 SSIM은 같은 함수의 픽셀별 SSIM 맵을 원본 실루엣 안에서 평균한 값입니다. 여기서 정한 것은 통과 기준뿐이고, 검증 A의 dev 세트에서 SSIM에 가장 유리하게 맞춘 값(0.90, 마스크 0.51)입니다.
 
 ## 실행
 
@@ -176,8 +182,8 @@ scripts/
   run_pairs.py                 실제 쌍 판정, 검증 B
 demo/
   server.py      FastAPI 앱 (/api/config, /api/sample, /api/edit)
-  editors.py     편집 모델 연결 (Hugging Face 공개 Space, Inference Providers, 로컬 diffusers)
-  pipeline.py    모델 입출력 프레이밍, SSIM·지표 채점, 겹쳐 볼 영역 생성
+  editors.py     편집 모델 연결 (Hugging Face Space, 로컬 diffusers)
+  pipeline.py    모델 입출력 프레이밍, SSIM·지표 채점, 오버레이 생성
   simulator.py   규칙 기반 시뮬레이터 (모델 아님)
   static/        화면 (빌드 단계 없는 HTML/CSS/JS)
 tests/test_demo.py             데모 스모크 테스트

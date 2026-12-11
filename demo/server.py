@@ -30,10 +30,10 @@ KIND_LABEL = {"tree": "나무", "house": "집", "stall": "노점", "fountain": "
               "rock": "바위", "lamp": "가로등", "chest": "상자", "barrel": "통"}
 
 EXAMPLES = [
-    {"label": "눈 쌓기", "text": "지붕과 윗면에 눈이 소복이 쌓이게 해 줘"},
-    {"label": "전구줄", "text": "크리스마스 전구줄을 둘러 줘"},
-    {"label": "화려하게", "text": "눈과 전구, 오너먼트로 화려하게 꾸며 줘"},
-    {"label": "영어로 살짝", "text": "Add a light dusting of snow and a few small ornaments"},
+    {"label": "눈", "text": "지붕에 눈 쌓이게 해줘"},
+    {"label": "전구", "text": "크리스마스 전구 둘러줘"},
+    {"label": "화려하게", "text": "눈이랑 전구, 오너먼트로 화려하게 꾸며줘"},
+    {"label": "영어", "text": "add light snow and a few small ornaments"},
 ]
 
 
@@ -69,7 +69,7 @@ async def _edit_error(_, exc: editors.EditError):
 
 @app.get("/api/config")
 def config():
-    avail = editors.availability(bool(_env_token()))
+    avail = editors.availability()
     th = pipeline.ssim_thresholds()
     return {
         "engines": [{"key": e.key, "kind": e.kind, "name": e.name, "blurb": e.blurb,
@@ -86,7 +86,7 @@ def config():
 @app.get("/api/sample/{kind}")
 def sample(kind: str, seed: int = 7, k: int = 4, canvas: int = 64):
     if kind not in KINDS:
-        raise HTTPException(404, "없는 예시입니다.")
+        raise HTTPException(404, "없는 예시")
     rng = np.random.default_rng([seed, KINDS.index(kind)])
     spr = make_sprite(kind, rng)
     h, w = spr.shape[:2]
@@ -104,12 +104,12 @@ def sample(kind: str, seed: int = 7, k: int = 4, canvas: int = 64):
 
 async def _read(upload: Optional[UploadFile], what: str) -> bytes:
     if upload is None:
-        raise pipeline.ImageError(f"{what}를 올려 주세요.")
+        raise pipeline.ImageError(f"{what} 이미지가 없습니다.")
     data = await upload.read()
     if not data:
         raise pipeline.ImageError(f"{what} 파일이 비어 있습니다.")
     if len(data) > MAX_UPLOAD:
-        raise pipeline.ImageError(f"{what} 파일이 너무 큽니다. 12MB 이하로 올려 주세요.")
+        raise pipeline.ImageError(f"{what} 파일이 12MB를 넘습니다.")
     return data
 
 
@@ -126,16 +126,16 @@ async def edit(
 ):
     eng = editors.BY_KEY.get(engine)
     if eng is None:
-        raise HTTPException(400, "알 수 없는 편집 방법입니다.")
+        raise HTTPException(400, "없는 모델입니다.")
     prompt = prompt.strip()
     if eng.kind != "upload" and not prompt:
-        raise pipeline.ImageError("어떤 장식을 입힐지 적어 주세요.")
+        raise pipeline.ImageError("프롬프트를 입력하세요.")
     if len(prompt) > 1000:
-        raise pipeline.ImageError("요청이 너무 깁니다. 1000자 안으로 줄여 주세요.")
+        raise pipeline.ImageError("프롬프트는 1000자까지입니다.")
     if defect not in simulator.DEFECTS:
         defect = "none"
 
-    orig_bytes = await _read(image, "원본 에셋")
+    orig_bytes = await _read(image, "원본")
     edit_bytes = await _read(edited, "편집본") if eng.kind == "upload" else None
     token = (x_hf_token or "").strip() or _env_token()
 
@@ -150,11 +150,11 @@ def _run(eng: editors.Engine, orig_bytes: bytes, edit_bytes: Optional[bytes], pr
     rgb, alpha = pipeline.decode_image(orig_bytes)
     rgb, alpha, reduced = pipeline.limit_size(rgb, alpha)
     if reduced:
-        warnings.append(f"원본이 커서 긴 변을 {pipeline.MAX_SIDE}px로 줄여 분석했습니다.")
+        warnings.append(f"원본이 커서 {pipeline.MAX_SIDE}px로 줄였습니다.")
     omask = pipeline.body_mask(rgb, alpha)
     cover = float(omask.mean())
     if cover > 0.85:
-        warnings.append("배경이 단색이나 투명이 아닌 것 같습니다. 물체와 배경을 가르지 못하면 판정이 부정확합니다.")
+        warnings.append("배경이 단색이나 투명이 아니면 결과가 부정확합니다.")
 
     t0 = time.perf_counter()
     info = {"key": eng.key, "kind": eng.kind, "name": eng.name, "model": eng.model}
@@ -163,9 +163,9 @@ def _run(eng: editors.Engine, orig_bytes: bytes, edit_bytes: Optional[bytes], pr
         if e_alpha is not None:  # a transparent edit sits on the original's background, not on grey
             e_rgb[~e_alpha] = pipeline.background_color(rgb).astype(np.uint8)
         if e_rgb.shape == rgb.shape and np.array_equal(e_rgb, rgb):
-            warnings.append("원본과 편집본이 같은 이미지입니다. 편집본 자리에 장식을 입힌 결과를 올렸는지 확인해 주세요.")
+            warnings.append("원본과 편집본이 같은 이미지입니다.")
         if abs(e_rgb.shape[0] / e_rgb.shape[1] - rgb.shape[0] / rgb.shape[1]) > 0.02:
-            warnings.append("편집본의 가로세로 비율이 원본과 다릅니다. 원본 크기에 맞춰 늘려서 비교했습니다.")
+            warnings.append("편집본 비율이 원본과 달라 원본 크기에 맞췄습니다.")
         edit_img = pipeline.fit_to(e_rgb, rgb.shape[:2])
     elif eng.kind == "sim":
         edit_img, sim = simulator.simulate(rgb, omask, prompt, defect, seed)
@@ -176,14 +176,11 @@ def _run(eng: editors.Engine, orig_bytes: bytes, edit_bytes: Optional[bytes], pr
         canvas, framing = pipeline.to_model_canvas(rgb)
         if eng.kind == "space":
             out = editors.run_space(eng, canvas, sent, token)
-            info["space"] = eng.space
-        elif eng.kind == "hosted":
-            out = editors.run_hosted(eng, canvas, sent, token)
         else:
             out = editors.run_local(eng, canvas, sent)
         edit_img, reshaped = pipeline.from_model_canvas(out, framing)
         if reshaped:
-            warnings.append("모델이 다른 가로세로 비율로 그렸습니다. 원본 크기에 맞춰 늘려서 비교했습니다.")
+            warnings.append("모델 출력 비율이 달라 원본 크기에 맞췄습니다.")
         info["prompt_sent"] = sent
         info["model_size"] = f"{out.shape[1]}×{out.shape[0]}"
     info["seconds"] = round(time.perf_counter() - t0, 2)

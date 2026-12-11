@@ -30,9 +30,9 @@ def main():
     args = ap.parse_args()
     port = _free_port(args.host, args.port)
     if port != args.port:
-        print(f"  포트 {args.port}이(가) 사용 중이라 {port}로 엽니다.")
+        print(f"  {args.port}번 포트가 사용 중이라 {port}번으로 실행합니다.")
     url = f"http://{args.host}:{port}"
-    print(f"\n  구조 유지 검사대  →  {url}\n  끝내려면 Ctrl+C\n")
+    print(f"\n  데모 주소: {url}\n  종료: Ctrl+C\n")
     if args.open:
         threading.Timer(1.5, webbrowser.open, args=(url,)).start()
     uvicorn.run("demo.server:app", host=args.host, port=port, log_level="warning")

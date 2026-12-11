@@ -112,9 +112,12 @@ python scripts/run_pairs.py --pairs path/to/pairs.csv --out private/human
 ![demo](docs/demo.png)
 
 ```bash
-pip install -r requirements-demo.txt
-python -m demo                      # http://127.0.0.1:7860
+python run_demo.py
 ```
+
+처음 실행하면 `.venv`를 만들고 필요한 패키지를 설치한 뒤(몇 분) 브라우저에서 `http://127.0.0.1:7860`을 엽니다. 다음부터는 바로 뜹니다. Python 3.9 이상이 필요합니다. 끝낼 때는 터미널에서 Ctrl+C를 누릅니다.
+
+직접 환경을 관리한다면 `pip install -r requirements-demo.txt` 뒤에 `python -m demo`로 실행해도 됩니다. 포트는 `--port 8000`처럼 바꿉니다.
 
 화면은 세 열입니다. 편집본, SSIM(점수와 SSIM 지도), 원인별 지표(원인마다 허용치 대비 막대, 편집본 위에 겹친 장식·넘침·사라진 윤곽)입니다. 맨 위 한 줄은 두 채점기의 판정이 같은지, 다르면 왜 다른지를 적습니다.
 

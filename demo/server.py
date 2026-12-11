@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
@@ -101,7 +102,7 @@ def sample(kind: str, seed: int = 7, k: int = 4, canvas: int = 64):
                     headers={"Cache-Control": "public, max-age=3600"})
 
 
-async def _read(upload: UploadFile | None, what: str) -> bytes:
+async def _read(upload: Optional[UploadFile], what: str) -> bytes:
     if upload is None:
         raise pipeline.ImageError(f"{what}를 올려 주세요.")
     data = await upload.read()
@@ -121,7 +122,7 @@ async def edit(
     guard: bool = Form(True),
     defect: str = Form("none"),
     seed: int = Form(0),
-    x_hf_token: str | None = Header(None),
+    x_hf_token: Optional[str] = Header(None),
 ):
     eng = editors.BY_KEY.get(engine)
     if eng is None:
@@ -143,7 +144,7 @@ async def edit(
     return await run_in_threadpool(_run, eng, orig_bytes, edit_bytes, prompt, guard, defect, seed, token)
 
 
-def _run(eng: editors.Engine, orig_bytes: bytes, edit_bytes: bytes | None, prompt: str,
+def _run(eng: editors.Engine, orig_bytes: bytes, edit_bytes: Optional[bytes], prompt: str,
          guard: bool, defect: str, seed: int, token: str) -> dict:
     warnings = []
     rgb, alpha = pipeline.decode_image(orig_bytes)

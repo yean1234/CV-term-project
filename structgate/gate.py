@@ -2,13 +2,13 @@
 
 Given the original asset and a generator's themed edit, report *what* broke:
 
-  shift / scale   ORB features + RANSAC similarity transform (image transformation),
-                  with multi-scale template matching as a fallback (object detection)
+  shift / scale   ORB + RANSAC similarity, identity and multi-scale template matching
+                  compete; the lowest median Lab residual in the body wins (alignment)
   decoration      |edited - aligned original| -> threshold -> morphology
                   (background subtraction + segmentation)
   overflow        decoration outside the original silhouette dilated by a margin
-  structure       Canny-edge recall on the uncovered body + silhouette recall
-  replaced        fraction of the body area that changed
+  structure       Canny-edge recall on the uncovered body + art-grid Laplacian detail
+  silhouette      body pixels that turned into background; replaced: body area changed
   palette (aux)   HSV hue-saturation histogram comparison (image retrieval)
 
 Every threshold is expressed in *art pixels* (one cell of the pixel-art grid),
@@ -34,7 +34,7 @@ class GateParams:
     min_sil_recall: float = 0.90
     max_body_changed: float = 0.60
     min_valid_edges: int = 40
-    min_detail_ratio: float = 0.45  # art-grid Laplacian energy kept on the uncovered body
+    min_detail_ratio: float = 0.45  # art-grid Laplacian energy kept on the (eroded) body
 
 
 @dataclass
@@ -242,7 +242,7 @@ def hs_hist(img, mask):
 
 
 def analyze(orig: np.ndarray, omask: np.ndarray, edit: np.ndarray,
-            px: int | None = None, p: GateParams | None = None) -> GateResult:
+            px: int | None = None, p: GateParams | None = None, trace: bool = False) -> GateResult:
     p = p or GateParams()
     px = px or estimate_pixel_size(orig, omask)
     h, w = edit.shape[:2]
@@ -274,7 +274,7 @@ def analyze(orig: np.ndarray, omask: np.ndarray, edit: np.ndarray,
     overflow_ratio = overflow.sum() / body_area
 
     # structure: original edges that are not hidden by decoration must still exist
-    blur = lambda im: cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_RGB2GRAY), (0, 0), 0.6 * px / 2 + 0.3)
+    blur = lambda im: cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_RGB2GRAY), (0, 0), 0.3 * px + 0.3)
     e_o = cv2.Canny(blur(ow), 30, 80) > 0
     e_e = cv2.Canny(blur(edit), 30, 80) > 0
     valid = e_o & dilate(mw, 1) & ~dilate(deco, px)
@@ -337,5 +337,8 @@ def analyze(orig: np.ndarray, omask: np.ndarray, edit: np.ndarray,
         palette_corr=pal,
         orb_inliers=n_in, reasons=reasons, severity={k_: float(v) for k_, v in sev.items()},
         masks={"aligned_mask": mw, "decoration": deco, "overflow": overflow, "allowed": allowed,
-               "edges_lost": valid & ~hit, "edit_fg": efg},
+               "edges_lost": valid & ~hit, "edit_fg": efg,
+               # trace=True keeps the intermediates for the step-by-step view (structgate/steps.py)
+               **({"warped_orig": ow, "diff": diff, "changed": changed, "edges_orig": e_o,
+                   "edges_edit": e_e, "edges_valid": valid} if trace else {})},
     )

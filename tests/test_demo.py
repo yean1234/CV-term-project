@@ -70,6 +70,11 @@ def test_simulator_edit_is_scored(defect, expected):
     assert _decode(d["edited"]).shape[:2] == (256, 256)
     assert set(d["gate"]["layers"]) == {"decoration", "overflow", "edges_lost", "silhouette", "allowed"}
     assert len(d["gate"]["causes"]) == 6
+    steps = d["steps"]
+    assert [s["num"] for s in steps] == [str(i) for i in range(8)]
+    assert all(s["figs"] for s in steps if s["key"] != "verdict")
+    causes = {c["key"] for c in d["gate"]["causes"]}
+    assert all(set(s["feeds"]) <= causes for s in steps)
     if expected is None:
         assert d["gate"]["passed"]
     else:

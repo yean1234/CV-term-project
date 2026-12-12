@@ -20,6 +20,8 @@
     engine: "sim",
     busy: false,
     layers: { decoration: true, overflow: true, edges_lost: true, silhouette: true, allowed: true },
+    step: 0,               // open tab of the step-by-step panel, kept across runs
+    data: null,            // last result
   };
 
   const LAYERS = [
@@ -210,7 +212,9 @@
     fd.append("engine", e.key);
     fd.append("guard", $("guard").checked ? "true" : "false");
     fd.append("defect", $("defect").value);
-    fd.append("seed", String(Math.floor(Math.random() * 1e6)));
+    // ?seed=N in the address fixes the simulator's draw, so a rehearsed run repeats exactly
+    const fixed = new URLSearchParams(location.search).get("seed");
+    fd.append("seed", /^\d+$/.test(fixed || "") ? fixed : String(Math.floor(Math.random() * 1e6)));
     if (scoring) fd.append("edited", state.edited, "edited.png");
     const headers = {};
     if (token && e.kind === "space") headers["X-HF-Token"] = token;
@@ -351,16 +355,7 @@
     renderGateView(d);
     const gr = $("gateRows");
     gr.textContent = "";
-    for (const c of g.causes) {
-      const sev = c.severity;
-      const cls = sev == null ? "na" : sev > 1 ? "bad" : sev > 0.7 ? "warn" : "ok";
-      const filled = sev == null ? 0 : Math.min(20, Math.max(sev > 0.02 ? 1 : 0, Math.round(sev * 10)));
-      const stateText = sev == null ? "측정 불가"
-        : sev > 1 ? `허용치의 ${sev >= 10 ? Math.round(sev) : sev.toFixed(1)}배`
-        : `허용치의 ${Math.round(sev * 100)}%`;
-      gr.append(row({ name: c.label, value: c.measured, cls, filled, tick: 0.5,
-        limit: `허용 ${c.limit}`, stateText, note: c.note }));
-    }
+    for (const c of g.causes) gr.append(causeRow(c));
     facts($("gateFacts"), [
       ["탈락 원인", g.passed ? "" : g.reasons.map((r) => r.label).join(", ")],
       ["조치", g.passed ? "" : g.action],
@@ -368,7 +363,108 @@
       ["정렬", METHOD[g.method] + (g.method === "orb_ransac" ? `, 일치점 ${g.orb_inliers}개` : "")],
       ["장식 면적", g.deco_ratio == null ? "" : `본체의 ${Math.round(g.deco_ratio * 100)}%`],
     ]);
+    state.data = d;
+    renderStepTabs(d.steps);
+    showStep(Math.min(state.step, d.steps.length - 1), false);
     if (window.matchMedia("(max-width: 980px)").matches) $("out").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // one cause of the gate: measured value against its tolerance (the tick sits at severity 1)
+  function causeRow(c) {
+    const sev = c.severity;
+    const cls = sev == null ? "na" : sev > 1 ? "bad" : sev > 0.7 ? "warn" : "ok";
+    const filled = sev == null ? 0 : Math.min(20, Math.max(sev > 0.02 ? 1 : 0, Math.round(sev * 10)));
+    const stateText = sev == null ? "측정 불가"
+      : sev > 1 ? `허용치의 ${sev >= 10 ? Math.round(sev) : sev.toFixed(1)}배`
+      : `허용치의 ${Math.round(sev * 100)}%`;
+    return row({ name: c.label, value: c.measured, cls, filled, tick: 0.5,
+      limit: `허용 ${c.limit}`, stateText, note: c.note });
+  }
+
+  // ------------------------------------------------------- step by step
+  function renderStepTabs(steps) {
+    const tabs = $("stepTabs");
+    tabs.textContent = "";
+    steps.forEach((s, i) => {
+      const b = el("button", "step-tab");
+      b.type = "button";
+      b.id = `steptab-${s.key}`;
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-controls", "stepPanel");
+      b.append(el("span", "num", s.num), el("span", "", s.short));
+      b.addEventListener("click", () => showStep(i, true));
+      tabs.append(b);
+    });
+  }
+
+  function showStep(i, focus) {
+    const steps = state.data.steps;
+    const s = steps[i];
+    state.step = i;
+    $("stepTabs").querySelectorAll('[role="tab"]').forEach((b, j) => {
+      b.setAttribute("aria-selected", String(j === i));
+      b.tabIndex = j === i ? 0 : -1;
+      if (j === i && focus) b.focus();
+    });
+    $("stepPanel").setAttribute("aria-labelledby", `steptab-${s.key}`);
+    $("stepTitle").textContent = `${s.num}. ${s.title}`;
+    $("stepTech").textContent = s.tech;
+    $("stepCode").textContent = `structgate/gate.py ${s.code}`;
+    $("stepText").textContent = s.text;
+
+    const figs = $("stepFigs");
+    figs.textContent = "";
+    for (const f of s.figs) {
+      const fig = el("figure", "step-fig" + (f.wide ? " wide" : ""));
+      const well = el("div", "well");
+      const im = el("img");
+      im.src = f.src;
+      im.alt = f.cap;
+      well.append(im);
+      fig.append(well, el("figcaption", "cap", f.cap));
+      figs.append(fig);
+    }
+    if (s.key === "verdict") figs.append(severityTable(state.data.gate));
+    figs.dataset.count = String(s.figs.length);
+
+    facts($("stepFacts"), s.facts);
+    const rows = $("stepRows");
+    rows.textContent = "";
+    if (s.key !== "verdict") {
+      for (const c of state.data.gate.causes) if (s.feeds.includes(c.key)) rows.append(causeRow(c));
+    }
+    rows.hidden = !rows.children.length;
+  }
+
+  // step 7: the arithmetic behind the verdict
+  function severityTable(g) {
+    const t = el("table", "sev-table");
+    const head = el("tr");
+    for (const h of ["원인", "측정값", "허용치", "심각도 = 측정 ÷ 허용"]) head.append(el("th", "", h));
+    t.append(el("thead"), el("tbody"));
+    t.tHead.append(head);
+    for (const c of g.causes) {
+      const tr = el("tr", c.failed ? "bad" : "");
+      const sev = c.severity == null ? "측정 안 함" : c.severity.toFixed(2) + (c.failed ? " > 1 탈락" : "");
+      tr.append(el("td", "", c.label), el("td", "", c.measured), el("td", "", c.limit), el("td", "num-cell", sev));
+      t.tBodies[0].append(tr);
+    }
+    const wrap = el("div", "sev-wrap");
+    const verdict = g.passed ? "모든 심각도가 1 이하라 통과입니다."
+      : `대표 원인은 ${g.primary_label}입니다. ${g.action}`;
+    wrap.append(t, el("p", "cap", verdict));
+    return wrap;
+  }
+
+  function stepKeys(e) {
+    if (!state.data) return;
+    const n = state.data.steps.length;
+    const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+    if (e.key in keys) showStep((state.step + keys[e.key] + n) % n, true);
+    else if (e.key === "Home") showStep(0, true);
+    else if (e.key === "End") showStep(n - 1, true);
+    else return;
+    e.preventDefault();
   }
 
   function renderGateView(d) {
@@ -419,6 +515,7 @@
     });
     document.querySelectorAll(".mode button").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
     $("swap").addEventListener("click", swapImages);
+    $("stepTabs").addEventListener("keydown", stepKeys);
     $("errorScore").addEventListener("click", () => {
       setMode("score");
       $("error").hidden = true;

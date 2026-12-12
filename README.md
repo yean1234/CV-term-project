@@ -18,7 +18,7 @@ Computer Vision (Fall 2026) term project.
 
 | 질문 | 기법 | 수업 주제 |
 |---|---|---|
-| 본체가 밀렸나·커졌나 | ORB 특징점 + RANSAC 유사변환 추정. 실패하면 다중 배율 template matching 사용 | Image transformation, Object detection |
+| 본체가 밀렸나·커졌나 | ORB 특징점 + RANSAC 유사변환, 다중 배율 template matching, 변환 없음 세 후보 중 잔차가 가장 작은 것 | Image transformation, Object detection |
 | 새로 그려진 장식은 어디인가 | 정렬한 원본과의 Lab 차영상 → threshold → morphology(open/close) | Background subtraction, Image segmentation |
 | 장식이 허용 영역을 넘었나 | 원본 실루엣을 dilation한 영역 밖의 장식 면적 | Image segmentation |
 | 윤곽이 유지됐나 | 장식이 가리지 않은 원본 Canny edge의 재현율 | Line/edge detection |
@@ -30,7 +30,7 @@ Computer Vision (Fall 2026) term project.
 - 이동은 물체의 접지점(바닥 중앙)에서 잽니다. 바닥을 기준으로 커진 경우는 "이동"이 아니라 "배율"로 분류됩니다.
 - 정렬은 후보 셋(identity, ORB+RANSAC, template) 중 본체 안 Lab 잔차 중앙값이 가장 작은 것을 고릅니다. 중앙값을 쓰므로 장식이 일부 덮어도 영향이 적습니다.
 
-코드: [`structgate/gate.py`](structgate/gate.py)
+코드: [`structgate/gate.py`](structgate/gate.py). 단계별 중간 결과 그림은 [`structgate/steps.py`](structgate/steps.py)가 그립니다(판정은 `gate.analyze` 그대로).
 
 ## 검증 A: 정답을 아는 합성 편집
 
@@ -120,6 +120,10 @@ python run_demo.py
 가상환경을 직접 관리한다면 `pip install -r requirements-demo.txt` 후 `python -m demo`로 실행합니다. 포트는 `--port 8000`으로 바꿉니다.
 
 결과 화면은 편집본, SSIM(점수와 SSIM 맵), 원인별 지표(원인마다 허용치 대비 막대, 편집본 위 오버레이) 세 열입니다. 맨 위 줄에 두 판정이 같은지 다른지가 나옵니다.
+
+그 아래 "단계별로 보기"는 지표가 판정까지 거친 단계를 그 쌍의 중간 결과로 보여줍니다. 0 준비(Lab 거리, 아트 픽셀), 1 ORB 매칭, 2 정렬, 3 차영상과 임계값, 4 morphology와 허용 영역, 5 Canny, 6 Laplacian, 7 판정 순서이고, 탭마다 해당 코드 줄(`structgate/gate.py`)이 붙어 있습니다. 탭에서 ← → 키로 넘깁니다.
+
+시뮬레이터는 누를 때마다 장식을 무작위로 그립니다. 주소에 `?seed=5`처럼 시드를 붙이면 같은 그림이 다시 나옵니다.
 
 ### 모델
 

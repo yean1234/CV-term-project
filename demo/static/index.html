@@ -147,6 +147,30 @@
           <dl class="facts" id="gateFacts"></dl>
         </article>
       </div>
+
+      <!-- what structgate/gate.py did, one step at a time -->
+      <section class="steps" aria-labelledby="stepsTitle">
+        <header class="col-head steps-head">
+          <h3 id="stepsTitle">단계별로 보기</h3>
+          <p class="fine">원인별 지표가 이 판정을 내리기까지 거친 단계입니다. 탭에서 ← → 키로 넘길 수 있습니다.</p>
+        </header>
+        <div class="step-tabs" id="stepTabs" role="tablist" aria-label="단계"></div>
+        <div class="step-panel" id="stepPanel" role="tabpanel" tabindex="0">
+          <div class="step-main">
+            <div class="step-meta">
+              <h4 id="stepTitle"></h4>
+              <span class="tag" id="stepTech"></span>
+              <code class="code-ref" id="stepCode"></code>
+            </div>
+            <p class="step-text" id="stepText"></p>
+            <div class="step-figs" id="stepFigs"></div>
+          </div>
+          <aside class="step-side">
+            <dl class="facts" id="stepFacts"></dl>
+            <div class="rows" id="stepRows"></div>
+          </aside>
+        </div>
+      </section>
     </div>
   </section>
 </main>

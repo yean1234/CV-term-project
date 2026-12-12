@@ -1,6 +1,9 @@
 # Real capstone/company assets and generator outputs stay local (NDA, public repo)
 private/
 data/private/
+# frozen synthetic benchmark: ~75 MB, kept as a GitHub release asset (docs/freeze-synthetic-mac.md);
+# its manifest synthetic_v1.json is committed
+data/synthetic/*.npz
 *.safetensors
 
 __pycache__/

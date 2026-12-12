@@ -3,6 +3,11 @@
     python scripts/run_synthetic_benchmark.py            # dev 240 + test 480 cases
     python scripts/run_synthetic_benchmark.py --quick    # small smoke run
 
+The cases come from the frozen copy data/synthetic/synthetic_v1.npz when it exists
+(structgate/frozen.py, docs/freeze-synthetic-mac.md).  Without it they are regenerated
+from the seeds, which can differ slightly between OpenCV / numpy versions; the run then
+says whether they match the frozen copy's hash.
+
 Thresholds of the gate are fixed in GateParams (defined in art pixels). During
 development they were checked on seeds 1 and 2 only; the reported test split uses
 seed 3, which was never looked at before the final run.
@@ -31,7 +36,8 @@ sys.path.insert(0, str(ROOT))
 
 from structgate.baselines import ssim_global, ssim_masked  # noqa: E402
 from structgate.gate import analyze  # noqa: E402
-from structgate.synth import DEFECTS, make_dataset  # noqa: E402
+from structgate import frozen  # noqa: E402
+from structgate.synth import DEFECTS  # noqa: E402
 from structgate.viz import panel  # noqa: E402
 
 # which gate causes count as the right diagnosis for each injected defect
@@ -78,6 +84,29 @@ def best_threshold(scores_bad, labels_bad):
     return best[1]
 
 
+def load_cases(mode: str):
+    """The frozen copy, or freshly generated cases checked against the frozen copy's hash."""
+    manifest = frozen.read_manifest()
+    if mode == "frozen" or (mode == "auto" and frozen.npz_path().is_file()):
+        splits = frozen.load(verify=True)
+        info = {"source": "frozen", "file": frozen.npz_path().name,
+                "made_with": manifest["made_with"], "created": manifest["created"]}
+        print(f"data: frozen copy {frozen.npz_path().name} "
+              f"({manifest['made_with'].get('platform', '?')}, {manifest['created']})")
+    else:
+        splits = frozen.generate()
+        info = {"source": "generated", "made_with": frozen.environment()}
+        if manifest is None:
+            print("data: regenerated from seeds (no frozen copy to compare with)")
+        else:
+            same = all(frozen.content_hash(splits[n]) == manifest["splits"][n]["content_sha256"] for n in splits)
+            info["matches_frozen"] = same
+            print("data: regenerated from seeds, " + ("identical to the frozen copy" if same else
+                  "WARNING: differs from the frozen copy, numbers are not comparable to the README"))
+    info["content_sha256"] = {n: frozen.content_hash(c) for n, c in splits.items()}
+    return splits, info
+
+
 def bal_acc(pred_bad, is_bad):
     return 0.5 * (pred_bad[is_bad].mean() + (~pred_bad[~is_bad]).mean())
 
@@ -86,13 +115,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--out", default=str(ROOT / "results" / "synthetic"))
+    ap.add_argument("--data", choices=["auto", "frozen", "generate"], default="auto",
+                    help="auto: the frozen copy if it exists, otherwise regenerate")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     n_dev, n_test = (48, 96) if args.quick else (240, 480)
 
     t0 = time.time()
-    dev_cases, test_cases = make_dataset(n_dev, seed=1), make_dataset(n_test, seed=3)
+    splits, dataset = load_cases(args.data)
+    # make_dataset draws case i after cases 0..i-1, so the first n cases are the n-case set
+    dev_cases, test_cases = splits["dev"][:n_dev], splits["test"][:n_test]
     dev, _ = evaluate(dev_cases, "dev")
     test, test_res = evaluate(test_cases, "test")
     df = pd.concat([dev, test], ignore_index=True)
@@ -100,7 +133,7 @@ def main():
     print(f"evaluated {len(df)} cases in {time.time() - t0:.1f}s")
 
     # ---------------------------------------------------- binary pass / fail
-    summary = {"n_dev": len(dev), "n_test": len(test)}
+    summary = {"n_dev": len(dev), "n_test": len(test), "dataset": dataset}
     is_bad_dev, is_bad = ~dev.label_ok.values, ~test.label_ok.values
     gate_pred = ~test.passed.values
     summary["gate"] = dict(
